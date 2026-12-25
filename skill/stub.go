@@ -8,7 +8,7 @@ import (
 
 // StubDescription is the frontmatter description used by both the full skill
 // and the stub, so routing stays identical no matter which is installed.
-const StubDescription = "Build, validate, and share BeanPounder espresso brew profiles for the Rancilio Silvia Pro X mod (ESP32-S3 controller). Use when working with BeanPounder profile JSON, the bp tool, brew profiles, or QR profile transfer."
+const StubDescription = "Build, validate, and share BeanPounder espresso brew profiles (ESP32-S3 flow-profiling controller for espresso machines). Use when working with BeanPounder profile JSON, the bp tool, brew profiles, or QR profile transfer."
 
 // StubTemplate returns a minimal SKILL.md that tells the agent to run `bp skill`
 // for the full instructions. execPath is an absolute-path hint for when bp is
@@ -32,7 +32,7 @@ This is a thin stub. Get the full instructions by running:
 Follow those instructions: they cover the profile JSON schema, the bp commands
 (validate / show / diff / convert / qr / new), the workflow with the user, and
 cautions. The output always reflects the currently installed bp, so rebuilding
-rebuilding or reinstalling bp updates what agents receive.
+or reinstalling bp updates what agents receive.
 `, StubDescription, run))
 }
 
