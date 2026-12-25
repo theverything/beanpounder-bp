@@ -19,6 +19,13 @@ the profile JSON format the controller and mobile app use (the firmware calls it
 go install github.com/theverything/beanpounder-bp@latest
 ```
 
+This produces a `beanpounder-bp` binary; rename it to `bp` if you prefer the shorter
+commands used below:
+
+```bash
+mv "$(go env GOPATH)/bin/beanpounder-bp" "$(go env GOPATH)/bin/bp"
+```
+
 Or build from source:
 
 ```bash
