@@ -40,7 +40,10 @@ func TestSplitCommand(t *testing.T) {
 	}{
 		{nil, "tui", nil},
 		{[]string{"--dir", "x"}, "tui", []string{"--dir", "x"}},
-		{[]string{"--help"}, "--help", nil},
+		{[]string{"--help"}, "help", nil},
+		{[]string{"-h"}, "help", nil},
+		{[]string{"--version"}, "version", nil},
+		{[]string{"version"}, "version", nil},
 		{[]string{"show", "a.json"}, "show", []string{"a.json"}},
 	}
 	for _, c := range cases {
@@ -114,5 +117,14 @@ func TestValidateEscapesFileNames(t *testing.T) {
 	}
 	if code, out := runCLI(t, "validate", path); code != 0 || strings.Contains(out, "\x1b") {
 		t.Errorf("exit %d, output %q", code, out)
+	}
+}
+
+func TestVersion(t *testing.T) {
+	for _, arg := range []string{"version", "--version"} {
+		code, out := runCLI(t, arg)
+		if fields := strings.Fields(out); code != 0 || len(fields) != 2 || fields[0] != "bp" {
+			t.Errorf("bp %s: exit %d, output %q", arg, code, out)
+		}
 	}
 }

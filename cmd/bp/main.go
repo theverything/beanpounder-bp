@@ -14,6 +14,7 @@
 //	bp skill                    print the agent instructions (SKILL.md)
 //	bp skill --install --dir DIR  install a stub skill into DIR/brew-profiles (DIR = skills root, required)
 //	bp tui                           interactive browser (same as no args)
+//	bp version                       print the version (also --version)
 package main
 
 import (
@@ -22,6 +23,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/theverything/beanpounder-bp/internal/profile"
@@ -48,6 +50,7 @@ Usage:
                         install a stub skill into DIR/brew-profiles
                         (DIR = the harness skills root, required)
   bp templates           list embedded templates
+  bp version             print the version (also --version)
 
 Flags:
   --dir DIR   profiles directory (TUI + new), default ./profiles
@@ -63,10 +66,17 @@ func splitCommand(args []string) (string, []string) {
 	if len(args) == 0 {
 		return "tui", nil
 	}
-	if a := args[0]; strings.HasPrefix(a, "-") && a != "-h" && a != "--help" {
-		return "tui", args
+	switch a := args[0]; a {
+	case "-h", "-help", "--help":
+		return "help", args[1:]
+	case "-version", "--version":
+		return "version", args[1:]
+	default:
+		if strings.HasPrefix(a, "-") {
+			return "tui", args
+		}
+		return a, args[1:]
 	}
-	return args[0], args[1:]
 }
 
 // run executes one command and returns the exit code: 0 ok, 1 failure, 2 usage.
@@ -96,8 +106,10 @@ func run(args []string) int {
 		dir := fs.String("dir", "./profiles", "profiles directory")
 		_ = fs.Parse(rest)
 		err = tui.Run(*dir)
-	case "help", "-h", "--help":
+	case "help":
 		fmt.Print(usage)
+	case "version":
+		fmt.Println("bp", version())
 	default:
 		fmt.Fprintln(os.Stderr, "unknown command:", profile.Printable(cmd))
 		fmt.Fprint(os.Stderr, usage)
@@ -110,6 +122,17 @@ func run(args []string) int {
 		}
 	}
 	return code
+}
+
+// version reports the module version Go records at build time: the tag for
+// `go install ...@v1.2.3` or a build of a tagged commit, a pseudo-version with
+// the commit for other git builds, and "(devel)" when neither is known.
+func version() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok || info.Main.Version == "" {
+		return "(devel)"
+	}
+	return info.Main.Version
 }
 
 func cmdSkill(args []string) (int, error) {

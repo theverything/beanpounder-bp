@@ -44,6 +44,7 @@ bp skill --install --dir DIR
                        install a stub skill into DIR/brew-profiles
                        (DIR = the harness skills root, required)
 bp templates           list embedded templates
+bp version             print the version (also --version)
 ```
 
 The TUI: `j`/`k` move, `enter` opens a profile (summary + ANSI curve preview),
