@@ -303,6 +303,10 @@ func (m Model) updateNew(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// qrChromeLines is the most lines the QR view draws around the code: header,
+// hint, "PNG saved", the blank after it, and footer.
+const qrChromeLines = 5
+
 // genQR builds the QR payload from the file as it is on disk now, and refuses
 // profiles with validation errors, like `bp qr`.
 func (m *Model) genQR(i int) {
@@ -460,12 +464,21 @@ func (m Model) qrView() string {
 		b.WriteString(errStyle.Render("QR error: "+profile.Printable(m.qrErr)) + "\n")
 		return b.String()
 	}
-	b.WriteString(dimStyle.Render("scan in the Bean Pounder app (profile → Scan QR):") + "\n")
-	if term, err := qr.Terminal(m.qrPayload, true); err == nil {
-		b.WriteString(term + "\n")
+	code, err := qr.Terminal(m.qrPayload)
+	if err != nil {
+		b.WriteString(errStyle.Render("QR error: "+err.Error()) + "\n")
+		return b.String()
 	}
-	fmt.Fprintf(&b, "payload: %d chars · EC %s · press p to save PNG, esc to go back\n",
-		len(m.qrPayload), qr.LevelName(m.qrPayload))
+	cols, lines := qr.TerminalSize(code)
+	lines += qrChromeLines
+	if m.width > 0 && (m.width < cols || m.height < lines) {
+		// A clipped code cannot be scanned, so say so instead of drawing it.
+		b.WriteString(warnStyle.Render(fmt.Sprintf("the QR code needs a %d×%d terminal; this one is %d×%d", cols, lines, m.width, m.height)) + "\n")
+		b.WriteString("enlarge the window or zoom out, or press p to save a PNG\n")
+	} else {
+		b.WriteString(dimStyle.Render("scan in the Bean Pounder app (profile → Scan QR) · p: save PNG") + "\n")
+		b.WriteString(code + "\n")
+	}
 	if m.qrPNGPath != "" {
 		b.WriteString(okStyle.Render("PNG saved: "+profile.Printable(m.qrPNGPath)) + "\n")
 	}

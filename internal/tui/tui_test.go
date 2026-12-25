@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/bubbletea"
+
+	"github.com/theverything/beanpounder-bp/internal/qr"
 )
 
 func testDir(t *testing.T) string {
@@ -212,4 +214,29 @@ func TestViewEscapesFileNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("QR error", press(m, "g"))
+}
+
+func TestQRViewFitsOrSaysSo(t *testing.T) {
+	resize := func(m Model, w, h int) Model {
+		updated, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+		return updated.(Model)
+	}
+	m := press(resize(New(testDir(t)), 40, 20), "g")
+	if v := m.View(); strings.Contains(v, "▀") || !strings.Contains(v, "needs a") {
+		t.Errorf("small terminal should explain, not draw a clipped code:\n%s", v)
+	}
+	// Even with the "PNG saved" line, the view must not exceed the size asked for.
+	m = press(resize(m, 100, 60), "p")
+	v := m.View()
+	if !strings.Contains(v, "▀") {
+		t.Fatal("large terminal should draw the code")
+	}
+	code, err := qr.Terminal(m.qrPayload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, lines := qr.TerminalSize(code)
+	if got := strings.Count(v, "\n") + 1; got > lines+qrChromeLines {
+		t.Errorf("view is %d lines, more than the %d checked for", got, lines+qrChromeLines)
+	}
 }

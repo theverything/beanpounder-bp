@@ -28,6 +28,7 @@ bp show <file>                   # summary + ANSI curve preview (--json for raw)
 bp diff <a> <b>                  # phase-by-phase differences
 bp convert <file> --to ms|s      # time-unit conversion
 bp qr <file> [--png PATH]        # BPP:1:Z: payload + QR PNG for the app
+bp qr <file> --terminal          # show the QR in the terminal (user runs this themselves)
 bp new --from <template>         # scaffold starter profiles
 bp skill                         # print these instructions (for agents)
 bp skill --install --dir DIR   # install a stub into DIR/brew-profiles (DIR = skills root)

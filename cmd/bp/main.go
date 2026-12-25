@@ -26,6 +26,8 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"github.com/charmbracelet/x/term"
+
 	"github.com/theverything/beanpounder-bp/internal/profile"
 	"github.com/theverything/beanpounder-bp/internal/qr"
 	"github.com/theverything/beanpounder-bp/internal/render"
@@ -339,7 +341,7 @@ func cmdConvert(args []string) (int, error) {
 func cmdQR(args []string) (int, error) {
 	fs := flag.NewFlagSet("qr", flag.ExitOnError)
 	pngPath := fs.String("png", "", "write PNG to this path")
-	terminal := fs.Bool("terminal", false, "render QR in the terminal")
+	terminal := fs.Bool("terminal", false, "show the QR code in the terminal instead of writing a PNG")
 	size := fs.Int("size", 512, "PNG size in pixels")
 	payloadOnly := fs.Bool("payload-only", false, "print only the payload")
 	files := parseFS(fs, map[string]bool{"png": true, "size": true}, args)
@@ -369,11 +371,20 @@ func cmdQR(args []string) (int, error) {
 	case *payloadOnly:
 		fmt.Println(payload)
 	case *terminal:
-		term, err := qr.Terminal(payload, true)
+		code, err := qr.Terminal(payload)
 		if err != nil {
 			return 1, err
 		}
-		fmt.Println(term)
+		if w, h, err := term.GetSize(os.Stdout.Fd()); err == nil {
+			cols, lines := qr.TerminalSize(code)
+			if w < cols {
+				return 1, fmt.Errorf("qr: the code needs %d columns and this terminal has %d; widen it, zoom out, or use --png", cols, w)
+			}
+			if h < lines {
+				fmt.Fprintf(os.Stderr, "[warn] the code needs %d lines and this terminal has %d; zoom out to see all of it\n", lines, h)
+			}
+		}
+		fmt.Println(code)
 	default:
 		fmt.Printf("payload: %d chars (limit %d), EC %s\n", len(payload), qr.MaxPayloadChars, qr.LevelName(payload))
 	}

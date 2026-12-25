@@ -58,7 +58,8 @@ advance, shots with no time or water backstop, and ramps cut short.
 
 ## Sharing profiles via QR
 
-`bp qr <profile>` reproduces BeanPounder's "BPP v1" QR format:
+`bp qr <profile>` writes a PNG; add `--terminal` to show the code in the terminal
+instead, ready to scan off the screen. It reproduces BeanPounder's "BPP v1" QR format:
 `BPP:1:Z:` + Base45(zlib(JSON)). Scan the PNG in the Bean Pounder app
 (profile → Scan QR); the app imports it and saves to your controller over BLE.
 See [`docs/SCHEMA.md`](docs/SCHEMA.md) for the format details.
