@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -99,5 +100,19 @@ func TestValidateJSONReportsUnreadableFiles(t *testing.T) {
 	}
 	if len(many) != 3 || many[1].Valid || !many[2].Valid || many[2].Issues == nil {
 		t.Errorf("reports %+v", many)
+	}
+}
+
+func TestValidateEscapesFileNames(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x\x1b[2J.json")
+	data, err := os.ReadFile("../../templates/simple-9bar.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := runCLI(t, "validate", path); code != 0 || strings.Contains(out, "\x1b") {
+		t.Errorf("exit %d, output %q", code, out)
 	}
 }

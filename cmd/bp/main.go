@@ -99,12 +99,12 @@ func run(args []string) int {
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:
-		fmt.Fprintln(os.Stderr, "unknown command:", cmd)
+		fmt.Fprintln(os.Stderr, "unknown command:", profile.Printable(cmd))
 		fmt.Fprint(os.Stderr, usage)
 		return 2
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "bp:", err)
+		fmt.Fprintln(os.Stderr, "bp:", profile.Printable(err.Error()))
 		if code == 0 {
 			code = 1
 		}
@@ -129,7 +129,7 @@ func cmdSkill(args []string) (int, error) {
 	if err != nil {
 		return 1, err
 	}
-	fmt.Println("installed stub skill:", path)
+	fmt.Println("installed stub skill:", profile.Printable(path))
 	fmt.Println("agents will run `bp skill` for the full instructions")
 	return 0, nil
 }
@@ -201,12 +201,12 @@ func cmdValidate(args []string) (int, error) {
 			if *asJSON {
 				reports = append(reports, fileReport{File: f, Issues: []jsonIssue{{"error", "$", err.Error()}}})
 			} else {
-				fmt.Fprintln(os.Stderr, "bp:", err)
+				fmt.Fprintln(os.Stderr, "bp:", profile.Printable(err.Error()))
 			}
 			continue
 		}
 		if !*asJSON {
-			fmt.Printf("%s: ", f)
+			fmt.Printf("%s: ", profile.Printable(f))
 			if !result.HasErrors() && len(result.Warnings()) == 0 {
 				fmt.Println("valid")
 			} else {
@@ -363,7 +363,7 @@ func cmdQR(args []string) (int, error) {
 		if err := os.WriteFile(*pngPath, data, 0o644); err != nil {
 			return 1, err
 		}
-		fmt.Fprintln(os.Stderr, "wrote", *pngPath)
+		fmt.Fprintln(os.Stderr, "wrote", profile.Printable(*pngPath))
 	} else if *pngPath == "" && !*payloadOnly && !*terminal {
 		// convenience: default PNG next to the profile
 		base := strings.TrimSuffix(filepath.Base(files[0]), ".json")
@@ -375,7 +375,7 @@ func cmdQR(args []string) (int, error) {
 		if err := os.WriteFile(out, data, 0o644); err != nil {
 			return 1, err
 		}
-		fmt.Fprintln(os.Stderr, "wrote", out, "(use --png to choose a path, --payload-only for text)")
+		fmt.Fprintln(os.Stderr, "wrote", profile.Printable(out), "(use --png to choose a path, --payload-only for text)")
 	}
 	return 0, nil
 }
@@ -411,7 +411,7 @@ func cmdNew(args []string) (int, error) {
 	if err := os.WriteFile(target, data, 0o644); err != nil {
 		return 1, err
 	}
-	fmt.Println("created", target)
+	fmt.Println("created", profile.Printable(target))
 	return 0, nil
 }
 

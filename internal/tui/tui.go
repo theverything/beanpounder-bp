@@ -383,12 +383,12 @@ func (m Model) header() string {
 			errCount++
 		}
 	}
-	return titleStyle.Render(fmt.Sprintf("bp — %s (%d profiles, %d with errors)", m.dir, count, errCount))
+	return titleStyle.Render(fmt.Sprintf("bp — %s (%d profiles, %d with errors)", profile.Printable(m.dir), count, errCount))
 }
 
 func (m Model) listView() string {
 	if len(m.items) == 0 {
-		return dimStyle.Render("no profiles in " + m.dir + " — press n to create one from a template")
+		return dimStyle.Render("no profiles in " + profile.Printable(m.dir) + " — press n to create one from a template")
 	}
 	var b strings.Builder
 	for i, it := range m.items {
@@ -416,7 +416,7 @@ func (m Model) detailView() string {
 	}
 	it := m.items[m.cursor]
 	var b strings.Builder
-	b.WriteString(titleStyle.Render(it.name) + dimStyle.Render("  "+it.path) + "\n")
+	b.WriteString(titleStyle.Render(it.name) + dimStyle.Render("  "+profile.Printable(it.path)) + "\n")
 	b.WriteString(render.Summary(it.p) + "\n")
 
 	w := m.width
@@ -457,7 +457,7 @@ func (m Model) diffView() string {
 func (m Model) qrView() string {
 	var b strings.Builder
 	if m.qrErr != "" {
-		b.WriteString(errStyle.Render("QR error: "+m.qrErr) + "\n")
+		b.WriteString(errStyle.Render("QR error: "+profile.Printable(m.qrErr)) + "\n")
 		return b.String()
 	}
 	b.WriteString(dimStyle.Render("scan in the Bean Pounder app (profile → Scan QR):") + "\n")
@@ -467,7 +467,7 @@ func (m Model) qrView() string {
 	fmt.Fprintf(&b, "payload: %d chars · EC %s · press p to save PNG, esc to go back\n",
 		len(m.qrPayload), qr.LevelName(m.qrPayload))
 	if m.qrPNGPath != "" {
-		b.WriteString(okStyle.Render("PNG saved: "+m.qrPNGPath) + "\n")
+		b.WriteString(okStyle.Render("PNG saved: "+profile.Printable(m.qrPNGPath)) + "\n")
 	}
 	return b.String()
 }
@@ -503,7 +503,7 @@ func (m Model) helpView() string {
 
 func (m Model) footer() string {
 	if m.status != "" {
-		return dimStyle.Render(m.status)
+		return dimStyle.Render(profile.Printable(m.status))
 	}
 	if m.view == viewList {
 		return dimStyle.Render("? help · q quit")

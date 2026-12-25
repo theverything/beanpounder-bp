@@ -3,6 +3,7 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/charmbracelet/bubbletea"
@@ -184,4 +185,31 @@ func TestNewCreatesMissingDir(t *testing.T) {
 	if len(m.items) != 1 {
 		t.Errorf("profile not created: %s", m.status)
 	}
+}
+
+func TestViewEscapesFileNames(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "d\x1b[2J")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data := `{"phases":[{"type":"PRESSURE","target":{"end":9,"curve":"LINEAR","time":4000}}]}`
+	if err := os.WriteFile(filepath.Join(dir, "x\x1b[2J.json"), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	check := func(what string, m Model) {
+		t.Helper()
+		if strings.Contains(m.View(), "\x1b[2J") {
+			t.Errorf("%s: raw escape in view", what)
+		}
+	}
+	m := New(dir)
+	check("list", m)
+	check("diff pick", press(m, "d"))
+	check("detail", pressSpecial(m, tea.KeyEnter))
+	check("saved QR", press(press(m, "g"), "p"))
+	check("empty", New(filepath.Join(dir, "missing")))
+	if err := os.Remove(m.items[0].path); err != nil {
+		t.Fatal(err)
+	}
+	check("QR error", press(m, "g"))
 }
