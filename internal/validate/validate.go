@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/theverything/beanpounder-bp/internal/profile"
 	"github.com/theverything/beanpounder-bp/schema"
@@ -107,6 +108,11 @@ func Validate(raw []byte) (Result, error) {
 		res.Issues = append(res.Issues, lint(p)...)
 	}
 	res.Issues = append(res.Issues, unknownFields(instance)...)
+	// Fields and messages can quote keys and values from the file.
+	for i := range res.Issues {
+		res.Issues[i].Field = profile.Printable(res.Issues[i].Field)
+		res.Issues[i].Message = profile.Printable(res.Issues[i].Message)
+	}
 	return res, nil
 }
 
@@ -281,12 +287,21 @@ func checkEnding(add addFunc, p profile.Profile) {
 // unknownFields warns about keys the format does not define. They are allowed by
 // the schema, but bp drops them when it re-encodes a profile, so a misspelled
 // "restriction" would silently vanish. Unknown stop conditions are schema errors.
+//
+// A known key in the wrong case ("Curve") is an error: Go's JSON decoder matches
+// keys case-insensitively, so its value would be used without the schema, which
+// is case-sensitive, ever checking it.
 func unknownFields(doc any) []Issue {
 	var out []Issue
 	check := func(path string, v any, known ...string) map[string]any {
 		obj, _ := v.(map[string]any)
 		for _, k := range slices.Sorted(maps.Keys(obj)) {
-			if !slices.Contains(known, k) {
+			if slices.Contains(known, k) {
+				continue
+			}
+			if j := slices.IndexFunc(known, func(name string) bool { return strings.EqualFold(name, k) }); j >= 0 {
+				out = append(out, Issue{"error", path + "/" + k, fmt.Sprintf("wrong case; use %q", known[j])})
+			} else {
 				out = append(out, Issue{"warn", path + "/" + k, "unknown field (misspelled?); bp ignores it and leaves it out of QR codes"})
 			}
 		}

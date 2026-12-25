@@ -99,7 +99,7 @@ func (m *Model) reload() {
 			name = strings.TrimSuffix(e.Name(), ".json")
 		}
 		result, _ := validate.Validate(raw)
-		m.items = append(m.items, item{path: path, name: name, p: &p, result: result})
+		m.items = append(m.items, item{path: path, name: profile.Printable(name), p: &p, result: result})
 	}
 	if m.cursor >= len(m.items) {
 		m.cursor = max(0, len(m.items)-1)

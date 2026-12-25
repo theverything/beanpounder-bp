@@ -132,3 +132,12 @@ func TestDiffSmallTimeChange(t *testing.T) {
 		t.Errorf("got %v", lines)
 	}
 }
+
+func TestOutputEscapesControlCharacters(t *testing.T) {
+	a := parse(t, `{"name":"a\u001b[2J","phases":[{"type":"P\u001b[2J","target":{"end":9,"curve":"L\u001b[2J","time":4000}}]}`)
+	b := parse(t, `{"name":"b\u009b","phases":[]}`)
+	out := Summary(a) + strings.Join(Diff(a, b), "\n") + strings.Join(Diff(b, a), "\n")
+	if strings.ContainsAny(out, "\x1b\u009b") {
+		t.Errorf("raw escape in output: %q", out)
+	}
+}

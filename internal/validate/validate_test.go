@@ -3,6 +3,7 @@ package validate
 import (
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/theverything/beanpounder-bp/templates"
 )
@@ -245,5 +246,26 @@ func TestSchemaErrorSaysWhy(t *testing.T) {
 	r := issuesFor(t, `{"phases":[{"type":"PRESSURE","target":{"end":9,"curve":"LINEAR","time":4.5}}]}`)
 	if !hasIssue(r.Errors(), "#/phases/0/target/time", "integer") {
 		t.Errorf("unhelpful schema error: %+v", r.Issues)
+	}
+}
+
+func TestWrongCaseKeysAreErrors(t *testing.T) {
+	r := issuesFor(t, `{"Name":"x","phases":[{"type":"PRESSURE","Type":"NOPE","target":{"end":9,"curve":"LINEAR","Curve":"BOGUS","time":4000}}],"globalStopConditions":{"time":30000}}`)
+	for _, f := range []string{"#/Name", "#/phases/0/Type", "#/phases/0/target/Curve"} {
+		if !hasIssue(r.Errors(), f, "wrong case") {
+			t.Errorf("no error for %s: %+v", f, r.Issues)
+		}
+	}
+}
+
+func TestIssuesHaveNoControlCharacters(t *testing.T) {
+	r := issuesFor(t, `{"x\u001b[2J\u009b":1,"phases":[{"type":"PRESSURE","target":{"end":9,"curve":"LINEAR","time":4000},"stopConditions":{"y\u001b[2J":1}}]}`)
+	if len(r.Issues) < 2 {
+		t.Fatalf("expected issues for both keys: %+v", r.Issues)
+	}
+	for _, i := range r.Issues {
+		if strings.ContainsFunc(i.Field+i.Message, unicode.IsControl) {
+			t.Errorf("control character in %q", i)
+		}
 	}
 }

@@ -20,7 +20,7 @@ const (
 // Summary renders a compact text summary of a profile.
 func Summary(p *profile.Profile) string {
 	var b strings.Builder
-	name := p.Name
+	name := profile.Printable(p.Name)
 	if name == "" {
 		name = "(unnamed)"
 	}
@@ -29,7 +29,7 @@ func Summary(p *profile.Profile) string {
 		fmt.Fprintf(&b, "water temp: %g°C\n", *p.WaterTemperature)
 	}
 	for i, ph := range p.Phases {
-		fmt.Fprintf(&b, "  %2d. %-8s ", i+1, ph.Type)
+		fmt.Fprintf(&b, "  %2d. %-8s ", i+1, profile.Printable(ph.Type))
 		if ph.Target.Start != nil {
 			if *ph.Target.Start == -1 {
 				fmt.Fprintf(&b, "measured→%g %s  ", ph.Target.End, unitOf(ph.Type))
@@ -39,7 +39,7 @@ func Summary(p *profile.Profile) string {
 		} else {
 			fmt.Fprintf(&b, "→%g %s  ", ph.Target.End, unitOf(ph.Type))
 		}
-		fmt.Fprintf(&b, "%-12s %.1fs", ph.Target.Curve, ph.Target.Time/1000)
+		fmt.Fprintf(&b, "%-12s %.1fs", profile.Printable(ph.Target.Curve), ph.Target.Time/1000)
 		if ph.Target.Adaptive != nil && *ph.Target.Adaptive {
 			b.WriteString("  [adaptive]")
 		}
@@ -318,6 +318,9 @@ func Diff(a, b *profile.Profile) []string {
 	diffStops("globalStops", na.GlobalStopConditions, nb.GlobalStopConditions, &out)
 	if len(out) == 0 {
 		out = append(out, "profiles are identical")
+	}
+	for i := range out {
+		out[i] = profile.Printable(out[i])
 	}
 	return out
 }
