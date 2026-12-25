@@ -138,3 +138,50 @@ func TestWindowSize(t *testing.T) {
 		t.Errorf("size not applied: %dx%d", m.width, m.height)
 	}
 }
+
+func TestQRRefusesInvalidProfile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "x.json")
+	write := func(end string) {
+		t.Helper()
+		data := `{"phases":[{"type":"PRESSURE","target":{"end":` + end + `,"curve":"LINEAR","time":4000}}]}`
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("90")
+	m := press(New(dir), "g")
+	if m.qrPayload != "" || m.qrErr == "" {
+		t.Errorf("invalid profile: payload %q, err %q", m.qrPayload, m.qrErr)
+	}
+
+	// Fixed on disk: the QR must use the current file, not the loaded copy.
+	write("9")
+	m = press(pressSpecial(m, tea.KeyEsc), "g")
+	if m.qrPayload == "" || m.qrErr != "" {
+		t.Errorf("fixed profile: payload %q, err %q", m.qrPayload, m.qrErr)
+	}
+}
+
+func TestCtrlCQuitsEverywhere(t *testing.T) {
+	for _, v := range []view{viewList, viewDetail, viewDiffPick, viewDiff, viewQR, viewNew} {
+		for _, help := range []bool{false, true} {
+			m := New(testDir(t))
+			m.view, m.help = v, help
+			_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+			if cmd == nil {
+				t.Errorf("view %d (help %v): ctrl+c did not quit", v, help)
+			} else if _, ok := cmd().(tea.QuitMsg); !ok {
+				t.Errorf("view %d (help %v): ctrl+c did not send quit", v, help)
+			}
+		}
+	}
+}
+
+func TestNewCreatesMissingDir(t *testing.T) {
+	m := New(filepath.Join(t.TempDir(), "profiles"))
+	m = pressSpecial(press(m, "n"), tea.KeyEnter)
+	if len(m.items) != 1 {
+		t.Errorf("profile not created: %s", m.status)
+	}
+}

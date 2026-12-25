@@ -24,7 +24,7 @@ func Summary(p *profile.Profile) string {
 	if name == "" {
 		name = "(unnamed)"
 	}
-	fmt.Fprintf(&b, "%s — %d phases · ~%s · %d bytes\n", name, len(p.Phases), p.EstimatedDuration(), p.SizeBytes())
+	fmt.Fprintf(&b, "%s — %d phases · %s · %d bytes\n", name, len(p.Phases), p.EstimatedDuration(), p.SizeBytes())
 	if p.WaterTemperature != nil {
 		fmt.Fprintf(&b, "water temp: %g°C\n", *p.WaterTemperature)
 	}
@@ -39,7 +39,7 @@ func Summary(p *profile.Profile) string {
 		} else {
 			fmt.Fprintf(&b, "→%g %s  ", ph.Target.End, unitOf(ph.Type))
 		}
-		fmt.Fprintf(&b, "%-12s %.1fs", ph.Target.Curve, float64(ph.Target.Time)/1000)
+		fmt.Fprintf(&b, "%-12s %.1fs", ph.Target.Curve, ph.Target.Time/1000)
 		if ph.Target.Adaptive != nil && *ph.Target.Adaptive {
 			b.WriteString("  [adaptive]")
 		}
@@ -78,7 +78,7 @@ func hasStops(s profile.StopConditions) bool {
 func stopsString(s profile.StopConditions) string {
 	var parts []string
 	if s.Time != nil {
-		parts = append(parts, fmt.Sprintf("time %g s", float64(*s.Time)/1000))
+		parts = append(parts, fmt.Sprintf("time %g s", *s.Time/1000))
 	}
 	if s.PressureAbove != nil {
 		parts = append(parts, fmt.Sprintf("press ≥%g bar", *s.PressureAbove))
@@ -109,7 +109,9 @@ func stopsString(s profile.StopConditions) string {
 
 // Curve renders an ASCII/ANSI preview of the profile over time. Pressure is
 // scaled 0–12 bar (orange), flow 0–10 ml/s (blue); restriction caps are dashed.
-// It is an approximation for review, not a device-accurate plot.
+// Phase widths come from Profile.PhaseDurations, so a phase that ends early on
+// weight or pressure is drawn at its longest. It is an approximation for
+// review, not a device-accurate plot.
 func Curve(p *profile.Profile, width, height int) string {
 	if width < 20 {
 		width = 20
@@ -117,7 +119,11 @@ func Curve(p *profile.Profile, width, height int) string {
 	if height < 8 {
 		height = 8
 	}
-	total := p.TotalRampTimeMs()
+	durations, _ := p.PhaseDurations()
+	total := 0.0
+	for _, d := range durations {
+		total += d
+	}
 	if total <= 0 {
 		total = 1
 	}
@@ -132,8 +138,8 @@ func Curve(p *profile.Profile, width, height int) string {
 		y := int((1 - value/max) * float64(height-1))
 		return clamp(y, 0, height-1)
 	}
-	xOf := func(ms int64) int {
-		return clamp(int(float64(ms)/float64(total)*float64(width-1)), 0, width-1)
+	xOf := func(ms float64) int {
+		return clamp(int(ms/total*float64(width-1)), 0, width-1)
 	}
 
 	ease := func(curve string, t float64) float64 {
@@ -152,67 +158,80 @@ func Curve(p *profile.Profile, width, height int) string {
 		}
 	}
 
-	prevEnd := 0.0
-	acc := int64(0)
+	// prev is the value the previous phase reached, in that phase's unit.
+	prev, prevType, prevCap := 0.0, "", 0.0
+	acc := 0.0
 	for i, ph := range p.Phases {
+		dur := durations[i]
+		if dur <= 0 {
+			continue // the global time stop ends the shot before this phase
+		}
+		x0, x1 := xOf(acc), xOf(acc+dur)
+
 		// boundary marker between phases
 		if i > 0 {
-			x := xOf(acc)
-			for y := 0; y < height; y++ {
-				if grid[y][x] == 0 && y%2 == 0 {
-					grid[y][x] = 3
+			for y := 0; y < height; y += 2 {
+				if grid[y][x0] == 0 {
+					grid[y][x0] = 3
 				}
 			}
 		}
 
-		start := prevEnd
+		isFlow := ph.Type == "FLOW"
+		vmax, layer := 12.0, byte(1)
+		capMax, capLayer := 10.0, byte(5)
+		if isFlow {
+			vmax, layer = 10.0, 2
+			capMax, capLayer = 12.0, 4
+		}
+
+		// A missing or live (-1) start continues from the previous phase. Across a
+		// type change, the previous phase's cap is the best guess in this unit.
+		start := prev
+		if prevType != "" && prevType != ph.Type {
+			start = prevCap
+		}
 		if ph.Target.Start != nil && *ph.Target.Start != -1 {
 			start = *ph.Target.Start
 		}
-		isFlow := ph.Type == "FLOW"
-		vmax := 12.0
-		layer := byte(1)
-		if isFlow {
-			vmax = 10.0
-			layer = 2
+		valueAt := func(ms float64) float64 {
+			if ph.Target.Curve == "INSTANT" || ms >= ph.Target.Time {
+				return ph.Target.End
+			}
+			return start + (ph.Target.End-start)*ease(ph.Target.Curve, max(0, ms)/ph.Target.Time)
 		}
 
-		if ph.Target.Time == 0 {
-			// INSTANT: vertical jump at the phase boundary
-			x := xOf(acc)
-			y1, y2 := plot(start, vmax), plot(ph.Target.End, vmax)
-			for y := min(y1, y2); y <= max(y1, y2); y++ {
-				grid[y][x] = layer
+		// Trace the target, joining rows so jumps and steep ramps stay connected.
+		lastY := plot(valueAt(0), vmax)
+		if prevType == ph.Type {
+			lastY = plot(prev, vmax)
+		}
+		for x := x0; x <= x1; x++ {
+			ms := min(float64(x)/float64(width-1)*total-acc, dur)
+			if x == x1 {
+				ms = dur
 			}
-		} else {
-			const steps = 60
-			for s := 0; s <= steps; s++ {
-				t := float64(s) / float64(steps)
-				ms := acc + int64(float64(ph.Target.Time)*t)
-				v := start + (ph.Target.End-start)*ease(ph.Target.Curve, t)
-				grid[plot(v, vmax)][xOf(ms)] = layer
+			y := plot(valueAt(ms), vmax)
+			for yy := min(lastY, y); yy <= max(lastY, y); yy++ {
+				grid[yy][x] = layer
 			}
+			lastY = y
 		}
 
-		// restriction cap (dashed line across the grid where empty).
-		// A PRESSURE phase's restriction caps flow (blue, 0-10 scale);
-		// a FLOW phase's restriction caps pressure (orange, 0-12 scale).
+		// Restriction cap, dashed across this phase only. A PRESSURE phase caps
+		// flow (blue, 0-10 scale); a FLOW phase caps pressure (orange, 0-12).
+		prevCap = 0
 		if ph.Restriction != nil && *ph.Restriction > 0 {
-			capLayer := byte(5)
-			capMax := 10.0
-			if isFlow {
-				capLayer = 4
-				capMax = 12.0
-			}
-			y := plot(*ph.Restriction, capMax)
-			for x := 0; x < width; x += 2 {
-				if grid[y][x] == 0 {
+			prevCap = *ph.Restriction
+			y := plot(prevCap, capMax)
+			for x := x0; x <= x1; x += 2 {
+				if grid[y][x] == 0 || grid[y][x] == 3 {
 					grid[y][x] = capLayer
 				}
 			}
 		}
-		prevEnd = ph.Target.End
-		acc += ph.Target.Time
+		prev, prevType = valueAt(dur), ph.Type
+		acc += dur
 	}
 
 	var b strings.Builder
@@ -236,7 +255,7 @@ func Curve(p *profile.Profile, width, height int) string {
 		b.WriteString("\n")
 	}
 	fmt.Fprintf(&b, "%s0s … %.1fs%s  legend: %s●%s pressure (0–12 bar)  %s●%s flow (0–10 ml/s)  %s┄%s cap",
-		colorDim, float64(total)/1000, colorReset,
+		colorDim, total/1000, colorReset,
 		colorPressure, colorReset, colorFlow, colorReset, colorDim, colorReset)
 	return b.String()
 }
@@ -273,7 +292,7 @@ func Diff(a, b *profile.Profile) []string {
 	for i := 0; i < n; i++ {
 		if i >= len(na.Phases) {
 			pb := nb.Phases[i]
-			out = append(out, fmt.Sprintf("phase %d: added (%s →%g %s, %s %.1fs)", i+1, pb.Type, pb.Target.End, unitOf(pb.Type), pb.Target.Curve, float64(pb.Target.Time)/1000))
+			out = append(out, fmt.Sprintf("phase %d: added (%s →%g %s, %s %gs)", i+1, pb.Type, pb.Target.End, unitOf(pb.Type), pb.Target.Curve, pb.Target.Time/1000))
 			continue
 		}
 		if i >= len(nb.Phases) {
@@ -290,7 +309,7 @@ func Diff(a, b *profile.Profile) []string {
 		cmp(pfx+".target.end", pa.Target.End, pb.Target.End)
 		cmp(pfx+".target.curve", pa.Target.Curve, pb.Target.Curve)
 		if pa.Target.Time != pb.Target.Time {
-			cmp(pfx+".target.time", fmt.Sprintf("%.1fs", float64(pa.Target.Time)/1000), fmt.Sprintf("%.1fs", float64(pb.Target.Time)/1000))
+			cmp(pfx+".target.time", fmt.Sprintf("%gs", pa.Target.Time/1000), fmt.Sprintf("%gs", pb.Target.Time/1000))
 		}
 		cmp(pfx+".target.adaptive", ptrB(pa.Target.Adaptive), ptrB(pb.Target.Adaptive))
 		cmp(pfx+".restriction", ptrF(pa.Restriction), ptrF(pb.Restriction))
@@ -316,8 +335,8 @@ func diffStops(pfx string, a, b profile.StopConditions, out *[]string) {
 	c("waterPumpedInPhase", a.WaterPumpedInPhase, b.WaterPumpedInPhase)
 	c("waterPumped", a.WaterPumped, b.WaterPumped)
 	c("weight", a.Weight, b.Weight)
-	if fmt.Sprint(ptrI(a.Time)) != fmt.Sprint(ptrI(b.Time)) {
-		*out = append(*out, fmt.Sprintf("%s.time: %s → %s", pfx, ptrI(a.Time), ptrI(b.Time)))
+	if fmt.Sprint(ptrMs(a.Time)) != fmt.Sprint(ptrMs(b.Time)) {
+		*out = append(*out, fmt.Sprintf("%s.time: %s → %s", pfx, ptrMs(a.Time), ptrMs(b.Time)))
 	}
 }
 
@@ -328,11 +347,11 @@ func ptrF(f *float64) string {
 	return fmt.Sprintf("%g", *f)
 }
 
-func ptrI(i *int64) string {
+func ptrMs(i *float64) string {
 	if i == nil {
 		return "—"
 	}
-	return fmt.Sprintf("%dms", *i)
+	return fmt.Sprintf("%gms", *i)
 }
 
 func ptrB(b *bool) string {

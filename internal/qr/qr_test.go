@@ -3,7 +3,11 @@ package qr
 import (
 	"bytes"
 	"crypto/rand"
+	"os"
+	"strings"
 	"testing"
+
+	qrcode "github.com/skip2/go-qrcode"
 )
 
 func TestBase45RoundTrip(t *testing.T) {
@@ -87,4 +91,38 @@ func repeatPhase(n int) string {
 	}
 	// trim trailing comma
 	return s[:len(s)-1]
+}
+
+func TestLevelMatchesWebEditor(t *testing.T) {
+	raw, err := os.ReadFile("../../templates/gentle-rise.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := Payload(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := qrcode.New(payload, LevelFor(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The web editor makes a version 16 code at level H for this profile.
+	if q.VersionNumber != 16 || LevelName(payload) != "H" {
+		t.Errorf("version %d level %s, want 16 H", q.VersionNumber, LevelName(payload))
+	}
+}
+
+func TestLargestPayloadsFit(t *testing.T) {
+	for _, c := range []struct {
+		n     int
+		level string
+	}{{ecThreshold, "H"}, {ecThreshold + 1, "M"}, {MaxPayloadChars, "M"}} {
+		payload := Prefix + strings.Repeat("A1", c.n)[:c.n-len(Prefix)]
+		if got := LevelName(payload); got != c.level {
+			t.Errorf("%d chars: level %s, want %s", c.n, got, c.level)
+		}
+		if _, err := PNG(payload, 512); err != nil {
+			t.Errorf("%d chars: %v", c.n, err)
+		}
+	}
 }

@@ -54,18 +54,24 @@ Flags:
 `
 
 func main() {
-	args := os.Args[1:]
-	if len(args) == 0 {
-		dir := flag.String("dir", "./profiles", "profiles directory")
-		flag.CommandLine.Parse(args)
-		if err := tui.Run(*dir); err != nil {
-			fmt.Fprintln(os.Stderr, "tui:", err)
-			os.Exit(1)
-		}
-		return
-	}
+	os.Exit(run(os.Args[1:]))
+}
 
-	cmd, rest := args[0], args[1:]
+// splitCommand separates the subcommand from its arguments. No arguments, or
+// leading flags such as `bp --dir X`, mean the TUI.
+func splitCommand(args []string) (string, []string) {
+	if len(args) == 0 {
+		return "tui", nil
+	}
+	if a := args[0]; strings.HasPrefix(a, "-") && a != "-h" && a != "--help" {
+		return "tui", args
+	}
+	return args[0], args[1:]
+}
+
+// run executes one command and returns the exit code: 0 ok, 1 failure, 2 usage.
+func run(args []string) int {
+	cmd, rest := splitCommand(args)
 	var code int
 	var err error
 	switch cmd {
@@ -82,52 +88,50 @@ func main() {
 	case "new":
 		code, err = cmdNew(rest)
 	case "skill":
-		fs := flag.NewFlagSet("skill", flag.ExitOnError)
-		install := fs.Bool("install", false, "install a stub skill pointing agents to 'bp skill'")
-		dir := fs.String("dir", "", "skills root for --install (required; a brew-profiles/ subdirectory is created inside it)")
-		parseFS(fs, map[string]bool{"dir": true}, rest)
-		if *install {
-			if *dir == "" {
-				fmt.Fprintln(os.Stderr, "bp skill --install requires --dir: the harness skills root (e.g. --dir ~/.pi/agent/skills)")
-				os.Exit(2)
-			}
-			exec, _ := os.Executable()
-			path, err := skill.InstallStub(*dir, exec)
-			if err != nil {
-				fmt.Fprintln(os.Stderr, "bp:", err)
-				os.Exit(1)
-			}
-			fmt.Println("installed stub skill:", path)
-			fmt.Println("agents will run `bp skill` for the full instructions")
-			return
-		}
-		fmt.Print(string(skill.Content))
-		return
+		code, err = cmdSkill(rest)
 	case "templates":
 		cmdTemplates()
-		return
 	case "tui":
 		fs := flag.NewFlagSet("tui", flag.ExitOnError)
 		dir := fs.String("dir", "./profiles", "profiles directory")
 		_ = fs.Parse(rest)
 		err = tui.Run(*dir)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "tui:", err)
-			code = 1
-		}
 	case "help", "-h", "--help":
 		fmt.Print(usage)
-		return
 	default:
 		fmt.Fprintln(os.Stderr, "unknown command:", cmd)
-		fmt.Print(usage)
-		os.Exit(2)
+		fmt.Fprint(os.Stderr, usage)
+		return 2
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "bp:", err)
-		os.Exit(1)
+		if code == 0 {
+			code = 1
+		}
 	}
-	os.Exit(code)
+	return code
+}
+
+func cmdSkill(args []string) (int, error) {
+	fs := flag.NewFlagSet("skill", flag.ExitOnError)
+	install := fs.Bool("install", false, "install a stub skill pointing agents to 'bp skill'")
+	dir := fs.String("dir", "", "skills root for --install (required; a brew-profiles/ subdirectory is created inside it)")
+	parseFS(fs, map[string]bool{"dir": true}, args)
+	if !*install {
+		fmt.Print(string(skill.Content))
+		return 0, nil
+	}
+	if *dir == "" {
+		return 2, fmt.Errorf("skill --install requires --dir: the harness skills root (e.g. --dir ~/.pi/agent/skills)")
+	}
+	exec, _ := os.Executable()
+	path, err := skill.InstallStub(*dir, exec)
+	if err != nil {
+		return 1, err
+	}
+	fmt.Println("installed stub skill:", path)
+	fmt.Println("agents will run `bp skill` for the full instructions")
+	return 0, nil
 }
 
 // parseFS parses flags that may appear after positional args. valueFlags lists
@@ -161,7 +165,10 @@ func loadProfile(path string) (*profile.Profile, validate.Result, error) {
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, validate.Result{}, fmt.Errorf("%s: %w", path, err)
 	}
-	result, _ := validate.Validate(raw)
+	result, err := validate.Validate(raw)
+	if err != nil {
+		return nil, validate.Result{}, fmt.Errorf("%s: %w", path, err)
+	}
 	return &p, result, nil
 }
 
@@ -190,8 +197,12 @@ func cmdValidate(args []string) (int, error) {
 	for _, f := range files {
 		_, result, err := loadProfile(f)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", f, err)
 			exit = 1
+			if *asJSON {
+				reports = append(reports, fileReport{File: f, Issues: []jsonIssue{{"error", "$", err.Error()}}})
+			} else {
+				fmt.Fprintln(os.Stderr, "bp:", err)
+			}
 			continue
 		}
 		if !*asJSON {
@@ -205,7 +216,7 @@ func cmdValidate(args []string) (int, error) {
 				}
 			}
 		}
-		rep := fileReport{File: f, Valid: !result.HasErrors()}
+		rep := fileReport{File: f, Valid: !result.HasErrors(), Issues: []jsonIssue{}}
 		for _, iss := range result.Issues {
 			rep.Issues = append(rep.Issues, jsonIssue{iss.Level, iss.Field, iss.Message})
 		}
@@ -285,9 +296,9 @@ func cmdConvert(args []string) (int, error) {
 	}
 	switch *to {
 	case "s":
-		p.ConvertTime(0.001)
+		p.ToSeconds()
 	case "ms":
-		p.ConvertTime(1000)
+		p.ToMillis()
 	default:
 		return 2, fmt.Errorf("convert: --to must be ms or s")
 	}
@@ -318,6 +329,9 @@ func cmdQR(args []string) (int, error) {
 	}
 	if result.HasErrors() {
 		return 1, fmt.Errorf("profile has errors; fix before sharing")
+	}
+	for _, iss := range result.Warnings() {
+		fmt.Fprintf(os.Stderr, "[warn] %s: %s\n", iss.Field, iss.Message)
 	}
 	raw, err := p.Marshal()
 	if err != nil {

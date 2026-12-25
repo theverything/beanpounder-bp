@@ -1,11 +1,13 @@
 // Package profile models the BeanPounder brew profile JSON (device / "Gaggiuino JSON").
-// Times are milliseconds. See ../schema/brew-profile.schema.json and the notes in
-// ../brew-profile-schema.md for the format.
+// Times are milliseconds in device files; they are held as float64 so files that
+// use fractional seconds can be read and converted without loss. See schema/brew-profile.schema.json and the notes in
+// docs/SCHEMA.md for the format.
 package profile
 
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 )
@@ -29,12 +31,12 @@ type Target struct {
 	Start    *float64 `json:"start,omitempty"`
 	End      float64  `json:"end"`
 	Curve    string   `json:"curve"`
-	Time     int64    `json:"time"`
+	Time     float64  `json:"time"`
 	Adaptive *bool    `json:"adaptive,omitempty"`
 }
 
 type StopConditions struct {
-	Time               *int64   `json:"time,omitempty"`
+	Time               *float64 `json:"time,omitempty"`
 	PressureAbove      *float64 `json:"pressureAbove,omitempty"`
 	PressureBelow      *float64 `json:"pressureBelow,omitempty"`
 	FlowAbove          *float64 `json:"flowAbove,omitempty"`
@@ -116,36 +118,80 @@ func (p *Profile) Normalize() Profile {
 	return out
 }
 
-// TotalRampTimeMs sums phase ramp durations (an estimate; stop conditions can end
-// phases early).
-func (p *Profile) TotalRampTimeMs() int64 {
-	var total int64
-	for _, ph := range p.Phases {
-		total += ph.Target.Time
+// nominalHoldMs is the length drawn for a hold that nothing in the profile times.
+const nominalHoldMs = 5000
+
+// PhaseDurations estimates how long each phase lasts, in ms. A time stop gives
+// the phase's longest possible run; the last phase otherwise runs to the global
+// time stop. Phases with neither count as their ramp, or a nominal hold.
+// Nothing runs past the global time stop. bounded is true when the total is a
+// real upper limit rather than a guess.
+func (p *Profile) PhaseDurations() (durations []float64, bounded bool) {
+	isSet := func(v *float64) bool { return v != nil && *v > 0 }
+	limit := math.Inf(1)
+	if isSet(p.GlobalStopConditions.Time) {
+		limit = *p.GlobalStopConditions.Time
 	}
-	return total
-}
-
-// EstimatedDuration returns the profile duration with a friendly label.
-func (p *Profile) EstimatedDuration() string {
-	ms := p.TotalRampTimeMs()
-	return fmt.Sprintf("%.1f s", float64(ms)/1000)
-}
-
-// ConvertTime scales all time fields by factor (1000 for ms->s is 0.001).
-func (p *Profile) ConvertTime(factor float64) {
-	scale := func(v *int64) *int64 {
-		if v == nil {
-			return nil
+	bounded = true
+	elapsed := 0.0
+	for i, ph := range p.Phases {
+		var d float64
+		switch {
+		case isSet(ph.StopConditions.Time):
+			d = *ph.StopConditions.Time
+		case i == len(p.Phases)-1 && !math.IsInf(limit, 1):
+			d = limit - elapsed
+		default:
+			bounded = false
+			d = ph.Target.Time
+			if d <= 0 {
+				d = nominalHoldMs
+			}
 		}
-		n := int64(float64(*v) * factor)
-		return &n
+		d = max(0, min(d, limit-elapsed))
+		durations = append(durations, d)
+		elapsed += d
+	}
+	return durations, bounded
+}
+
+// EstimatedDuration returns the shot length as "up to N s" when time stops bound
+// every phase, or "~N s" when it is a guess.
+func (p *Profile) EstimatedDuration() string {
+	durations, bounded := p.PhaseDurations()
+	total := 0.0
+	for _, d := range durations {
+		total += d
+	}
+	prefix := "~"
+	if bounded {
+		prefix = "up to "
+	}
+	return fmt.Sprintf("%s%.1f s", prefix, total/1000)
+}
+
+// ToSeconds converts all time fields from milliseconds to seconds.
+func (p *Profile) ToSeconds() {
+	p.mapTimes(func(v float64) float64 { return v / 1000 })
+}
+
+// ToMillis converts all time fields from seconds to whole milliseconds, the
+// only form the device format allows.
+func (p *Profile) ToMillis() {
+	p.mapTimes(func(v float64) float64 { return math.Round(v * 1000) })
+}
+
+func (p *Profile) mapTimes(f func(float64) float64) {
+	apply := func(v *float64) {
+		if v != nil {
+			*v = f(*v)
+		}
 	}
 	for i := range p.Phases {
-		p.Phases[i].Target.Time = *scale(&p.Phases[i].Target.Time)
-		p.Phases[i].StopConditions.Time = scale(p.Phases[i].StopConditions.Time)
+		apply(&p.Phases[i].Target.Time)
+		apply(p.Phases[i].StopConditions.Time)
 	}
-	p.GlobalStopConditions.Time = scale(p.GlobalStopConditions.Time)
+	apply(p.GlobalStopConditions.Time)
 }
 
 // HasWeightStop reports whether any stop depends on a scale weight reading.

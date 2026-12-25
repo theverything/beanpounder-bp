@@ -118,6 +118,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	key := km.String()
+	if key == "ctrl+c" {
+		return m, tea.Quit
+	}
 
 	if m.help {
 		m.help = false
@@ -193,7 +196,7 @@ func (m Model) updateList(key string) (tea.Model, tea.Cmd) {
 		m.status = "reloaded"
 	case "?":
 		m.help = true
-	case "q", "esc", "ctrl+c":
+	case "q", "esc":
 		return m, tea.Quit
 	}
 	return m, nil
@@ -283,6 +286,10 @@ func (m Model) updateNew(key string) (tea.Model, tea.Cmd) {
 			m.status = out + " already exists"
 			break
 		}
+		if err := os.MkdirAll(m.dir, 0o755); err != nil {
+			m.status = err.Error()
+			break
+		}
 		if err := os.WriteFile(out, data, 0o644); err != nil {
 			m.status = err.Error()
 			break
@@ -296,10 +303,32 @@ func (m Model) updateNew(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// genQR builds the QR payload from the file as it is on disk now, and refuses
+// profiles with validation errors, like `bp qr`.
 func (m *Model) genQR(i int) {
 	m.qrErr, m.qrPayload, m.qrPNGPath = "", "", ""
-	it := m.items[i]
-	raw, err := it.p.Marshal()
+	it := &m.items[i]
+	data, err := os.ReadFile(it.path)
+	if err != nil {
+		m.qrErr = err.Error()
+		return
+	}
+	var p profile.Profile
+	if err := json.Unmarshal(data, &p); err != nil {
+		m.qrErr = err.Error()
+		return
+	}
+	result, err := validate.Validate(data)
+	if err != nil {
+		m.qrErr = err.Error()
+		return
+	}
+	it.p, it.result = &p, result
+	if result.HasErrors() {
+		m.qrErr = "profile has errors; fix before sharing"
+		return
+	}
+	raw, err := p.Marshal()
 	if err != nil {
 		m.qrErr = err.Error()
 		return

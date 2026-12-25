@@ -16,14 +16,7 @@ the profile JSON format the controller and mobile app use (the firmware calls it
 ## Install
 
 ```bash
-go install github.com/theverything/beanpounder-bp@latest
-```
-
-This produces a `beanpounder-bp` binary; rename it to `bp` if you prefer the shorter
-commands used below:
-
-```bash
-mv "$(go env GOPATH)/bin/beanpounder-bp" "$(go env GOPATH)/bin/bp"
+go install github.com/theverything/beanpounder-bp/cmd/bp@latest
 ```
 
 Or build from source:
@@ -31,7 +24,7 @@ Or build from source:
 ```bash
 git clone https://github.com/theverything/beanpounder-bp
 cd beanpounder-bp
-go build -o bp .
+go build -o bp ./cmd/bp
 ```
 
 Requires Go 1.24+.
@@ -58,8 +51,9 @@ The TUI: `j`/`k` move, `enter` opens a profile (summary + ANSI curve preview),
 `n` creates from a template, `?` help, `q` quit.
 
 `bp validate` checks the JSON schema **and** semantic rules the schema can't express
-(adaptive-phase constraints, restriction caps, the 3967-byte device limit, short-time
-warnings, weight-stop requirements).
+(target and restriction limits, adaptive-phase constraints, the 3967-byte device limit,
+weight-stop requirements), and warns about unknown fields, phases that may never
+advance, shots with no time or water backstop, and ramps cut short.
 
 ## Sharing profiles via QR
 

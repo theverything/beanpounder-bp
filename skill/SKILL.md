@@ -18,8 +18,8 @@ Full format reference: `docs/SCHEMA.md` in the bp repo (canonical schema:
 
 ## Tooling
 
-Install with `go install github.com/theverything/beanpounder-bp@latest`, or build from
-source (`go build -o bp .`). Profiles live in a `profiles/` directory (default
+Install with `go install github.com/theverything/beanpounder-bp/cmd/bp@latest`, or build from
+source (`go build -o bp ./cmd/bp`). Profiles live in a `profiles/` directory (default
 `./profiles`; the TUI and `bp new` take `--dir`).
 
 ```bash

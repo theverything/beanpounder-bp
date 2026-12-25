@@ -1,5 +1,5 @@
 // Package schema embeds the BeanPounder brew profile JSON schema.
-// This is the canonical copy; ../brew-profile-schema.md documents the format.
+// This is the canonical copy; docs/SCHEMA.md documents the format.
 package schema
 
 import _ "embed"

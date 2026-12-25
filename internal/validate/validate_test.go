@@ -143,3 +143,107 @@ func TestSizeLimit(t *testing.T) {
 		t.Error("expected size error over device limit")
 	}
 }
+
+func issuesFor(t *testing.T, raw string) Result {
+	t.Helper()
+	result, err := Validate([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
+
+func hasIssue(issues []Issue, field, text string) bool {
+	for _, i := range issues {
+		if i.Field == field && strings.Contains(i.Message, text) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestValueLimits(t *testing.T) {
+	cases := []struct {
+		name, phase, field, level string // level "" = no issue on field
+	}{
+		{"end too high", `{"type":"PRESSURE","target":{"end":90,"curve":"LINEAR","time":4000}}`, "/target/end", "error"},
+		{"start too high", `{"type":"PRESSURE","target":{"start":500,"end":9,"curve":"LINEAR","time":4000}}`, "/target/start", "error"},
+		{"above editor max", `{"type":"PRESSURE","target":{"end":10,"curve":"LINEAR","time":4000}}`, "/target/end", "warn"},
+		{"9 bar", `{"type":"PRESSURE","target":{"end":9,"curve":"LINEAR","time":4000}}`, "/target/end", ""},
+		{"negative flow", `{"type":"FLOW","target":{"end":-5,"curve":"LINEAR","time":4000}}`, "/target/end", "error"},
+		{"flow too high", `{"type":"FLOW","target":{"end":11,"curve":"LINEAR","time":4000}}`, "/target/end", "error"},
+		{"live start", `{"type":"PRESSURE","target":{"start":-1,"end":9,"curve":"LINEAR","time":4000}}`, "/target/start", ""},
+		{"end -1", `{"type":"PRESSURE","target":{"end":-1,"curve":"LINEAR","time":4000}}`, "/target/end", "error"},
+		{"negative weight", `{"type":"PRESSURE","target":{"end":9,"curve":"LINEAR","time":4000},"stopConditions":{"weight":-3}}`, "/stopConditions/weight", "error"},
+		{"pressure cap too high", `{"type":"FLOW","target":{"end":2,"curve":"LINEAR","time":4000},"restriction":50}`, "/restriction", "error"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := issuesFor(t, `{"phases":[`+c.phase+`],"globalStopConditions":{"time":30000}}`)
+			field := "#/phases/0" + c.field
+			if got := hasIssue(r.Errors(), field, ""); got != (c.level == "error") {
+				t.Errorf("error on %s = %v: %+v", field, got, r.Issues)
+			}
+			if got := hasIssue(r.Warnings(), field, ""); got != (c.level == "warn") {
+				t.Errorf("warning on %s = %v: %+v", field, got, r.Issues)
+			}
+		})
+	}
+	if r := issuesFor(t, `{"phases":[{"type":"PRESSURE","target":{"end":9,"curve":"LINEAR","time":4000}}],"globalStopConditions":{"weight":-1}}`); !r.HasErrors() {
+		t.Error("expected error for negative global weight")
+	}
+}
+
+func TestUnknownFieldsWarn(t *testing.T) {
+	r := issuesFor(t, `{"nmae":"x","phases":[{"type":"PRESSURE","target":{"end":9,"curve":"LINEAR","time":4000,"strat":3},"restrction":2}],"globalStopConditions":{"time":30000}}`)
+	for _, f := range []string{"#/nmae", "#/phases/0/restrction", "#/phases/0/target/strat"} {
+		if !hasIssue(r.Warnings(), f, "unknown field") {
+			t.Errorf("no warning for %s: %+v", f, r.Issues)
+		}
+	}
+	r = issuesFor(t, `{"name":"x","profileKey":"k","waterTemperature":93,"phases":[{"type":"PRESSURE","target":{"start":3,"end":9,"curve":"LINEAR","time":4000},"restriction":2,"stopConditions":{}}],"globalStopConditions":{"time":30000}}`)
+	if len(r.Issues) != 0 {
+		t.Errorf("known fields flagged: %+v", r.Issues)
+	}
+}
+
+func TestEndingWarnings(t *testing.T) {
+	phase := func(stops string) string {
+		return `{"type":"PRESSURE","target":{"end":9,"curve":"LINEAR","time":4000},"stopConditions":` + stops + `}`
+	}
+	cases := []struct {
+		name, phases, global string
+		field, text          string // empty text = no warnings at all
+	}{
+		{"no stops", phase(`{}`), `{}`, "#/globalStopConditions", "nothing ends the shot"},
+		{"zero is unset", phase(`{"time":0}`), `{"time":0}`, "#/globalStopConditions", "nothing ends the shot"},
+		{"weight only", phase(`{}`), `{"weight":36}`, "#/globalStopConditions", "stuck in phase 1"},
+		{"middle phase stuck", phase(`{}`) + "," + phase(`{}`), `{"time":30000}`, "#/phases/0/stopConditions", "never advance"},
+		{"cut ramp", phase(`{"time":2000}`), `{"time":30000}`, "#/phases/0/stopConditions/time", "before its 4000ms ramp"},
+		{"global time", phase(`{}`), `{"time":30000}`, "", ""},
+		{"every phase timed", phase(`{"time":5000}`) + "," + phase(`{"waterPumpedInPhase":30}`), `{}`, "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := issuesFor(t, `{"phases":[`+c.phases+`],"globalStopConditions":`+c.global+`}`)
+			if r.HasErrors() {
+				t.Fatalf("unexpected errors: %+v", r.Errors())
+			}
+			if c.text == "" {
+				if len(r.Issues) != 0 {
+					t.Errorf("unexpected warnings: %+v", r.Issues)
+				}
+			} else if !hasIssue(r.Warnings(), c.field, c.text) {
+				t.Errorf("missing %q on %s: %+v", c.text, c.field, r.Issues)
+			}
+		})
+	}
+}
+
+func TestSchemaErrorSaysWhy(t *testing.T) {
+	// A file in seconds: fractional times are not valid in the device format.
+	r := issuesFor(t, `{"phases":[{"type":"PRESSURE","target":{"end":9,"curve":"LINEAR","time":4.5}}]}`)
+	if !hasIssue(r.Errors(), "#/phases/0/target/time", "integer") {
+		t.Errorf("unhelpful schema error: %+v", r.Issues)
+	}
+}

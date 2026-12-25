@@ -3,7 +3,7 @@
 //	"BPP:1:Z:" + Base45(zlib(profile JSON, deflate level 9))
 //
 // Reverse-engineered 2026-12-24 from beanpounder.com's web editor bundle
-// (beanpounder/bp notes: ../brew-profile-schema.md). The mobile app scans the
+// (see docs/SCHEMA.md). The mobile app scans the
 // QR and imports it; the controller itself never sees the QR.
 package qr
 
@@ -23,7 +23,7 @@ const Prefix = "BPP:1:Z:"
 // MaxPayloadChars is the web editor's single-QR cap.
 const MaxPayloadChars = 3391
 
-// EC threshold: High error correction when the payload fits, Medium otherwise.
+// ecThreshold is the most alphanumeric characters a QR code holds at level H.
 const ecThreshold = 1852
 
 const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:"
@@ -119,30 +119,27 @@ func DecodePayload(payload string) ([]byte, error) {
 	return io.ReadAll(zr)
 }
 
-// PNG renders the payload as a PNG image. Error correction mirrors the web
-// editor: High when the payload is short, Medium for dense codes.
+// PNG renders the payload as a PNG image.
 func PNG(payload string, size int) ([]byte, error) {
-	level := qrcode.Medium
-	if len(payload) <= ecThreshold {
-		level = qrcode.High
-	}
-	return qrcode.Encode(payload, level, size)
+	return qrcode.Encode(payload, LevelFor(payload), size)
 }
 
-// LevelFor reports the recovery level used for a payload (for display).
+// LevelFor picks the error correction level the web editor uses: QR level H
+// when the payload fits, M otherwise. This library names level H "Highest";
+// its "High" is level Q.
 func LevelFor(payload string) qrcode.RecoveryLevel {
 	if len(payload) <= ecThreshold {
-		return qrcode.High
+		return qrcode.Highest
 	}
 	return qrcode.Medium
 }
 
-// LevelName returns the recovery level as a display string.
+// LevelName returns the QR error correction level as its standard letter.
 func LevelName(payload string) string {
-	if len(payload) <= ecThreshold {
-		return "High"
+	if LevelFor(payload) == qrcode.Highest {
+		return "H"
 	}
-	return "Medium"
+	return "M"
 }
 
 // Terminal renders the payload as a scannable half-block string for display in
