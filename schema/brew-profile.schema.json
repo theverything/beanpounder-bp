@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://beanpounder.com/schemas/brew-profile.json",
+  "$id": "https://raw.githubusercontent.com/theverything/beanpounder-bp/main/schema/brew-profile.schema.json",
   "title": "BeanPounder brew profile (device / Gaggiuino JSON)",
   "description": "Profile JSON stored on the BeanPounder ESP32-S3 controller and run by serial GO / app. Times are milliseconds. Reverse-engineered 2026-12-24 from firmware 2026-12-07a-scale-freshness and the beanpounder.com profile editor bundle.",
   "type": "object",
