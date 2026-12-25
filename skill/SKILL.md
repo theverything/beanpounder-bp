@@ -30,7 +30,7 @@ bp convert <file> --to ms|s      # time-unit conversion
 bp qr <file> [--png PATH]        # BPP:1:Z: payload + QR PNG for the app
 bp new --from <template>         # scaffold starter profiles
 bp skill                         # print these instructions (for agents)
-bp skill --install [--dir DIR]   # install a stub skill pointing agents at `bp skill`
+bp skill --install --dir DIR   # install a stub into DIR/brew-profiles (DIR = skills root)
 bp                               # interactive TUI browser (j/k, enter, v, d, g, n)
 ```
 

@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 )
 
+// SkillName is the skill directory name created under the skills root.
+const SkillName = "brew-profiles"
+
 // StubDescription is the frontmatter description used by both the full skill
 // and the stub, so routing stays identical no matter which is installed.
 const StubDescription = "Build, validate, and share BeanPounder espresso brew profiles (ESP32-S3 flow-profiling controller for espresso machines). Use when working with BeanPounder profile JSON, the bp tool, brew profiles, or QR profile transfer."
@@ -36,17 +39,20 @@ or reinstalling bp updates what agents receive.
 `, StubDescription, run))
 }
 
-// InstallStub writes the stub skill to dir/SKILL.md and returns the path.
-// If an existing SKILL.md is a symlink, it is removed first so the stub does
-// not write through to the link target.
-func InstallStub(dir, execPath string) (string, error) {
-	if dir == "" {
-		return "", fmt.Errorf("empty skill directory")
+// InstallStub writes the stub skill to <skillRoot>/brew-profiles/SKILL.md,
+// creating the subdirectory if needed, and returns the file path. skillRoot is
+// the harness's skills root (e.g. ~/.pi/agent/skills). If an existing SKILL.md
+// is a symlink, it is removed first so the stub does not write through to the
+// link target.
+func InstallStub(skillRoot, execPath string) (string, error) {
+	if skillRoot == "" {
+		return "", fmt.Errorf("empty skills directory")
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	target := filepath.Join(skillRoot, SkillName)
+	if err := os.MkdirAll(target, 0o755); err != nil {
 		return "", err
 	}
-	path := filepath.Join(dir, "SKILL.md")
+	path := filepath.Join(target, "SKILL.md")
 	if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSymlink != 0 {
 		if err := os.Remove(path); err != nil {
 			return "", fmt.Errorf("remove symlink %s: %w", path, err)
@@ -56,13 +62,4 @@ func InstallStub(dir, execPath string) (string, error) {
 		return "", err
 	}
 	return path, nil
-}
-
-// DefaultSkillDir is the pi user-skills location for brew-profiles.
-func DefaultSkillDir() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(home, ".pi", "agent", "skills", "brew-profiles"), nil
 }

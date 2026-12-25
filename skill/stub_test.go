@@ -22,13 +22,22 @@ func TestStubTemplate(t *testing.T) {
 }
 
 func TestInstallStubCreatesFile(t *testing.T) {
-	dir := t.TempDir()
-	path, err := InstallStub(dir, "/bin/bp")
+	root := t.TempDir() // skills root
+	path, err := InstallStub(root, "/bin/bp")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Base(path) != "SKILL.md" {
-		t.Errorf("unexpected path %s", path)
+	want := filepath.Join(root, SkillName, "SKILL.md")
+	if path != want {
+		t.Errorf("path = %s, want %s", path, want)
+	}
+	// the subdirectory must have been created
+	fi, err := os.Lstat(filepath.Join(root, SkillName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fi.IsDir() {
+		t.Error("skill subdirectory was not created")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -37,7 +46,7 @@ func TestInstallStubCreatesFile(t *testing.T) {
 	if !strings.Contains(string(data), "bp skill") {
 		t.Error("installed stub does not mention bp skill")
 	}
-	fi, err := os.Lstat(path)
+	fi, err = os.Lstat(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,17 +56,21 @@ func TestInstallStubCreatesFile(t *testing.T) {
 }
 
 func TestInstallStubReplacesSymlinkWithoutWritingThrough(t *testing.T) {
-	dir := t.TempDir()
-	target := filepath.Join(dir, "canonical.md")
+	root := t.TempDir()
+	targetDir := filepath.Join(root, SkillName)
+	if err := os.MkdirAll(targetDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(root, "canonical.md")
 	if err := os.WriteFile(target, []byte("original content"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	link := filepath.Join(dir, "SKILL.md")
+	link := filepath.Join(targetDir, "SKILL.md")
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
 
-	path, err := InstallStub(dir, "/bin/bp")
+	path, err := InstallStub(root, "/bin/bp")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +87,6 @@ func TestInstallStubReplacesSymlinkWithoutWritingThrough(t *testing.T) {
 		t.Error("symlink target was overwritten — install wrote through the link")
 	}
 
-	// SKILL.md is now a regular stub file.
 	fi, err := os.Lstat(link)
 	if err != nil {
 		t.Fatal(err)

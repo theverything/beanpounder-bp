@@ -12,7 +12,7 @@
 //	bp qr <file> [--png PATH] [--terminal] [--size N]
 //	bp new --from <template> [--out PATH] [--dir DIR]
 //	bp skill                    print the agent instructions (SKILL.md)
-//	bp skill --install [--dir DIR]  install a stub skill pointing agents to `bp skill`
+//	bp skill --install --dir DIR  install a stub skill into DIR/brew-profiles (DIR = skills root, required)
 //	bp tui                           interactive browser (same as no args)
 package main
 
@@ -44,8 +44,9 @@ Usage:
   bp qr <f> [--png PATH] [--terminal] [--size N] [--payload-only]
   bp new --from NAME [--out PATH] [--dir DIR]
   bp skill              print the agent instructions (SKILL.md)
-  bp skill --install [--dir DIR]
-                        install a stub skill pointing agents at 'bp skill'
+  bp skill --install --dir DIR
+                        install a stub skill into DIR/brew-profiles
+                        (DIR = the harness skills root, required)
   bp templates           list embedded templates
 
 Flags:
@@ -82,21 +83,16 @@ func main() {
 		code, err = cmdNew(rest)
 	case "skill":
 		fs := flag.NewFlagSet("skill", flag.ExitOnError)
-		install := fs.Bool("install", false, "install a stub skill pointing agents to `bp skill`")
-		dir := fs.String("dir", "", "skill directory for --install (default: ~/.pi/agent/skills/brew-profiles)")
+		install := fs.Bool("install", false, "install a stub skill pointing agents to 'bp skill'")
+		dir := fs.String("dir", "", "skills root for --install (required; a brew-profiles/ subdirectory is created inside it)")
 		parseFS(fs, map[string]bool{"dir": true}, rest)
 		if *install {
-			target := *dir
-			if target == "" {
-				d, err := skill.DefaultSkillDir()
-				if err != nil {
-					fmt.Fprintln(os.Stderr, "bp:", err)
-					os.Exit(1)
-				}
-				target = d
+			if *dir == "" {
+				fmt.Fprintln(os.Stderr, "bp skill --install requires --dir: the harness skills root (e.g. --dir ~/.pi/agent/skills)")
+				os.Exit(2)
 			}
 			exec, _ := os.Executable()
-			path, err := skill.InstallStub(target, exec)
+			path, err := skill.InstallStub(*dir, exec)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "bp:", err)
 				os.Exit(1)

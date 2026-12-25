@@ -47,8 +47,9 @@ bp convert <f> --to ms|s [--out PATH]
 bp qr <f> [--png PATH] [--terminal] [--size N] [--payload-only]
 bp new --from NAME [--out PATH] [--dir DIR]
 bp skill               print the agent instructions (SKILL.md)
-bp skill --install [--dir DIR]
-                       install a stub skill pointing agents at `bp skill`
+bp skill --install --dir DIR
+                       install a stub skill into DIR/brew-profiles
+                       (DIR = the harness skills root, required)
 bp templates           list embedded templates
 ```
 
