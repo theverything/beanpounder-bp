@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://beanpounder.com/schemas/brew-profile.json",
+  "title": "BeanPounder brew profile (device / Gaggiuino JSON)",
+  "description": "Profile JSON stored on the BeanPounder ESP32-S3 controller and run by serial GO / app. Times are milliseconds. Reverse-engineered 2026-12-24 from firmware 2026-12-07a-scale-freshness and the beanpounder.com profile editor bundle.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["phases"],
+  "properties": {
+    "name": { "type": "string" },
+    "waterTemperature": { "type": "number", "minimum": 0, "maximum": 150, "description": "Degrees C; built-in samples use 93" },
+    "phases": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 25,
+      "items": { "$ref": "#/$defs/phase" }
+    },
+    "globalStopConditions": { "$ref": "#/$defs/globalStopConditions" }
+  },
+  "$defs": {
+    "curve": {
+      "type": "string",
+      "enum": ["INSTANT", "LINEAR", "EASE_IN", "EASE_OUT", "EASE_IN_OUT"]
+    },
+    "phase": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["type", "target"],
+      "properties": {
+        "type": { "type": "string", "enum": ["PRESSURE", "FLOW"] },
+        "target": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["end", "curve", "time"],
+          "properties": {
+            "start": {
+              "type": "number",
+              "description": "bar (PRESSURE) or ml/s (FLOW). Optional. -1 means start from the measured value (Live start) — inferred from the firmware's built-in default profile."
+            },
+            "end": { "type": "number", "description": "bar (PRESSURE) or ml/s (FLOW)" },
+            "curve": { "$ref": "#/$defs/curve" },
+            "time": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Ramp duration in milliseconds; 0 for INSTANT"
+            },
+            "adaptive": {
+              "type": "boolean",
+              "description": "FLOW steps only; requires a preceding phase. Holds the pump flow captured at the step transition."
+            }
+          }
+        },
+        "restriction": {
+          "type": "number",
+          "minimum": 0,
+          "description": "0 = no restriction. PRESSURE phase: flow cap in ml/s (UI max 10). FLOW phase: pressure cap in bar (UI max 9)."
+        },
+        "stopConditions": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Phase advances when ANY condition is met.",
+          "properties": {
+            "time": { "type": "integer", "minimum": 0, "description": "ms elapsed in this phase" },
+            "pressureAbove": { "type": "number", "description": "bar" },
+            "pressureBelow": { "type": "number", "description": "bar" },
+            "flowAbove": { "type": "number", "description": "ml/s" },
+            "flowBelow": { "type": "number", "description": "ml/s" },
+            "waterPumpedInPhase": { "type": "number", "description": "grams pumped during this phase (estimated), resets each step" },
+            "weight": { "type": "number", "description": "grams, total shot weight on scale including earlier steps" }
+          }
+        }
+      }
+    },
+    "globalStopConditions": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Shot ends when ANY condition is met.",
+      "properties": {
+        "time": { "type": "integer", "minimum": 0, "description": "total shot time in ms" },
+        "weight": { "type": "number", "description": "total shot weight in grams (scale)" },
+        "waterPumped": { "type": "number", "description": "total grams pumped this shot (estimated)" },
+        "pressureAbove": { "type": "number", "description": "bar (exists in firmware strings; not offered in the web UI)" },
+        "pressureBelow": { "type": "number", "description": "bar" },
+        "flowAbove": { "type": "number", "description": "ml/s" },
+        "flowBelow": { "type": "number", "description": "ml/s" }
+      }
+    }
+  }
+}

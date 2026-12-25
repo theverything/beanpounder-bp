@@ -1,0 +1,18 @@
+{
+  "name": "Flow preinfusion",
+  "phases": [
+    {
+      "type": "FLOW",
+      "target": { "start": 0, "end": 2, "curve": "LINEAR", "time": 5000 },
+      "restriction": 9,
+      "stopConditions": { "time": 8000 }
+    },
+    {
+      "type": "PRESSURE",
+      "target": { "start": 2, "end": 9, "curve": "LINEAR", "time": 5000 },
+      "restriction": 6,
+      "stopConditions": { "time": 25000 }
+    }
+  ],
+  "globalStopConditions": { "time": 45000 }
+}

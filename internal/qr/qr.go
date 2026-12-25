@@ -1,0 +1,157 @@
+// Package qr implements the BeanPounder QR profile transfer format ("BPP v1"):
+//
+//	"BPP:1:Z:" + Base45(zlib(profile JSON, deflate level 9))
+//
+// Reverse-engineered 2026-12-24 from beanpounder.com's web editor bundle
+// (beanpounder/bp notes: ../brew-profile-schema.md). The mobile app scans the
+// QR and imports it; the controller itself never sees the QR.
+package qr
+
+import (
+	"bytes"
+	"compress/zlib"
+	"fmt"
+	"io"
+	"strings"
+
+	qrcode "github.com/skip2/go-qrcode"
+)
+
+// Prefix marks the format: BeanPounder Profile v1, zlib-compressed.
+const Prefix = "BPP:1:Z:"
+
+// MaxPayloadChars is the web editor's single-QR cap.
+const MaxPayloadChars = 3391
+
+// EC threshold: High error correction when the payload fits, Medium otherwise.
+const ecThreshold = 1852
+
+const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:"
+
+// Payload builds the QR text for a profile's JSON bytes.
+func Payload(jsonBytes []byte) (string, error) {
+	var buf bytes.Buffer
+	zw, err := zlib.NewWriterLevel(&buf, zlib.BestCompression)
+	if err != nil {
+		return "", err
+	}
+	if _, err := zw.Write(jsonBytes); err != nil {
+		return "", err
+	}
+	if err := zw.Close(); err != nil {
+		return "", err
+	}
+	p := Prefix + Base45(buf.Bytes())
+	if len(p) > MaxPayloadChars {
+		return "", fmt.Errorf("payload is %d chars; single-QR limit is %d", len(p), MaxPayloadChars)
+	}
+	return p, nil
+}
+
+// Base45 encodes bytes per RFC 9285 (2 bytes -> 3 chars, 1 byte -> 2 chars).
+func Base45(data []byte) string {
+	var sb strings.Builder
+	sb.Grow(len(data)/2*3 + 3)
+	for i := 0; i < len(data); i += 2 {
+		if i+1 < len(data) {
+			val := int(data[i])<<8 | int(data[i+1])
+			sb.WriteByte(alphabet[val%45])
+			val /= 45
+			sb.WriteByte(alphabet[val%45])
+			sb.WriteByte(alphabet[val/45])
+		} else {
+			val := int(data[i])
+			sb.WriteByte(alphabet[val%45])
+			sb.WriteByte(alphabet[val/45])
+		}
+	}
+	return sb.String()
+}
+
+// Base45Decode is the inverse, used for round-trip tests.
+func Base45Decode(s string) ([]byte, error) {
+	if len(s)%3 == 1 {
+		return nil, fmt.Errorf("invalid Base45 length %d", len(s))
+	}
+	idx := func(c byte) (int, error) {
+		i := strings.IndexByte(alphabet, c)
+		if i < 0 {
+			return 0, fmt.Errorf("invalid Base45 character %q", c)
+		}
+		return i, nil
+	}
+	var out []byte
+	for i := 0; i < len(s); i += 3 {
+		chunk := s[i:min(i+3, len(s))]
+		val := 0
+		mult := 1
+		for k := 0; k < len(chunk); k++ {
+			d, err := idx(chunk[k])
+			if err != nil {
+				return nil, err
+			}
+			val += d * mult
+			mult *= 45
+		}
+		if len(chunk) == 3 {
+			out = append(out, byte(val>>8), byte(val&0xFF))
+		} else {
+			out = append(out, byte(val))
+		}
+	}
+	return out, nil
+}
+
+// DecodePayload reverses Payload (zlib-inflate the Base45 body). Used in tests.
+func DecodePayload(payload string) ([]byte, error) {
+	if !strings.HasPrefix(payload, Prefix) {
+		return nil, fmt.Errorf("missing %q prefix", Prefix)
+	}
+	comp, err := Base45Decode(payload[len(Prefix):])
+	if err != nil {
+		return nil, err
+	}
+	zr, err := zlib.NewReader(bytes.NewReader(comp))
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	return io.ReadAll(zr)
+}
+
+// PNG renders the payload as a PNG image. Error correction mirrors the web
+// editor: High when the payload is short, Medium for dense codes.
+func PNG(payload string, size int) ([]byte, error) {
+	level := qrcode.Medium
+	if len(payload) <= ecThreshold {
+		level = qrcode.High
+	}
+	return qrcode.Encode(payload, level, size)
+}
+
+// LevelFor reports the recovery level used for a payload (for display).
+func LevelFor(payload string) qrcode.RecoveryLevel {
+	if len(payload) <= ecThreshold {
+		return qrcode.High
+	}
+	return qrcode.Medium
+}
+
+// LevelName returns the recovery level as a display string.
+func LevelName(payload string) string {
+	if len(payload) <= ecThreshold {
+		return "High"
+	}
+	return "Medium"
+}
+
+// Terminal renders the payload as a scannable half-block string for display in
+// a terminal. inverseColor=true suits dark backgrounds (light modules).
+func Terminal(payload string, inverseColor bool) (string, error) {
+	level := LevelFor(payload)
+	q, err := qrcode.New(payload, level)
+	if err != nil {
+		return "", err
+	}
+	return q.ToSmallString(inverseColor), nil
+}
