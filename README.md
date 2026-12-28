@@ -1,5 +1,7 @@
 # bp — BeanPounder brew profile tool
 
+[![Test](https://github.com/theverything/beanpounder-bp/actions/workflows/test.yml/badge.svg)](https://github.com/theverything/beanpounder-bp/actions/workflows/test.yml)
+
 Unofficial CLI and TUI for [BeanPounder](https://beanpounder.com) espresso brew
 profiles: create, validate, diff, and share the JSON profiles that run on the
 BeanPounder ESP32-S3 flow-profiling controller.
@@ -11,13 +13,21 @@ the profile JSON format the controller and mobile app use (the firmware calls it
 
 - Full format reference: [`docs/SCHEMA.md`](docs/SCHEMA.md)
 - Machine-readable schema: [`schema/brew-profile.schema.json`](schema/brew-profile.schema.json)
-- Agent instructions: `bp skill` (prints them) or `bp skill --install` (installs a stub skill)
+- Agent instructions: `bp skill` (prints them) or `bp skill --install --dir DIR` (installs a stub skill)
 
 ## Install
+
+With Go 1.24 or newer:
 
 ```bash
 go install github.com/theverything/beanpounder-bp/cmd/bp@latest
 ```
+
+Without Go: releases after v0.0.5 have downloads for Linux, macOS, and Windows on the
+[releases page](https://github.com/theverything/beanpounder-bp/releases), with SHA-256
+checksums in `checksums.txt`. Unpack the one for your system and put `bp` on your
+PATH. The binaries are not signed, so macOS and Windows may warn the first time you
+run one.
 
 Or build from source:
 
@@ -26,8 +36,6 @@ git clone https://github.com/theverything/beanpounder-bp
 cd beanpounder-bp
 go build -o bp ./cmd/bp
 ```
-
-Requires Go 1.24+.
 
 ## Usage
 
@@ -47,10 +55,67 @@ bp templates           list embedded templates
 bp version             print the version (also --version)
 ```
 
-The TUI: `j`/`k` move, `enter` opens a profile (settings, warnings, ANSI
-curve preview, and a card per phase; `↑`/`↓` scroll),
-`v` validates all, `d` diffs two profiles, `g` shows the QR code (`p` saves a PNG),
-`n` creates from a template, `?` help, `q` quit.
+### Reading a profile
+
+`bp show` and the TUI's profile view print the same page (in color in a terminal):
+
+```
+Flow preinfusion — 2 phases · 323 bytes
+Duration       up to 33 s (global stop 45 s)
+Dose out       no limit
+Peak pressure  9 bar
+Peak flow      6 ml/s
+
+1                     2
+······················┊·····································································
+····························································································
+······················┊·····································································
+┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄············●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●●
+······················┊··········●●●························································
+······················┄·┄·┄·┄·┄●●●┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·┄·
+······················┊·······●●····························································
+····························●●●·····························································
+······················┊···●●●·······························································
+························●●●·································································
+···········●●●●●●●●●●●●●●···································································
+······●●●●●●················································································
+·●●●●●●···············┊·····································································
+●●··························································································
+0s … 33.0s  legend: ● pressure (0–12 bar)  ● flow (0–10 ml/s)  ┄ cap
+
+╭─ 1 FLOW ───────────────────╮ ╭─ 2 PRESSURE ───────────────╮
+│ 0 → 2 ml/s                 │ │ 2 → 9 bar                  │
+│ Curve linear, 5 s          │ │ Curve linear, 5 s          │
+│ Cap   press ≤9 bar         │ │ Cap   flow ≤6 ml/s         │
+│ Stop  time 8 s             │ │ Stop  time 25 s            │
+╰────────────────────────────╯ ╰────────────────────────────╯
+```
+
+- **Limits:** the longest the shot can run, the weight that ends it, and the highest
+  pressure and flow any phase asks for or allows. Phases with no cap are counted,
+  since they can go past the peak shown. Water temperature is listed when it is set.
+- **Issues:** errors and warnings from `bp validate`, when there are any.
+- **Graph:** pressure and flow over time, with phase numbers along the top. Phases too
+  narrow to label are skipped. A phase with a time stop is drawn at its longest, so
+  it takes less time than shown if weight or pressure ends it early. The length of a
+  phase with no time stop is a guess.
+- **Cards:** every setting of each phase. A phase ends when any of its stops is met.
+
+### TUI keys
+
+| Key | Action |
+|---|---|
+| `↑`/`↓` or `k`/`j` | move, or scroll inside a profile (also PgUp/PgDn) |
+| `enter` | open the selected profile |
+| `v` | validate all profiles |
+| `d` | diff two profiles |
+| `g` | show the QR code (`p` saves a PNG) |
+| `n` | create a profile from a template |
+| `r` | reload the profiles directory |
+| `?` | help |
+| `q` or `esc` | back, or quit from the list |
+
+### Validation
 
 `bp validate` checks the JSON schema **and** semantic rules the schema can't express
 (target and restriction limits, adaptive-phase constraints, the 3967-byte device limit,
@@ -76,8 +141,13 @@ See [`docs/SCHEMA.md`](docs/SCHEMA.md) for the format details.
 ## Development
 
 ```bash
+gofmt -l .
+go vet ./...
 go test ./...
 ```
+
+GitHub Actions runs the same checks on pull requests and pushes to `main`. Pushing a
+`v*` tag builds the release downloads and publishes them as a GitHub release.
 
 ## Disclaimer
 

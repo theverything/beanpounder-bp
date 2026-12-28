@@ -41,9 +41,25 @@ Tests: `go test ./...`.
 
 1. Discuss the shot (preinfusion, ramp, decline, stops) and edit/create the JSON in `profiles/`.
 2. Always run `bp validate` before handing it over — fix every error, review warnings.
-3. Hand over: `bp qr <file>` (PNG to scan in the app) or the JSON file for the app's
+3. Run `bp show` and compare the limits at the top with what the user asked for. If one says
+   `no limit` or `phases have no cap`, tell the user before handing the profile over.
+4. Hand over: `bp qr <file>` (PNG to scan in the app) or the JSON file for the app's
    "Import JSON". The user imports, saves to the controller, and pulls a shot.
-4. User reports the result; adjust and repeat. Keep a diff (`bp diff old new`) when iterating.
+5. User reports the result; adjust and repeat. Keep a diff (`bp diff old new`) when iterating.
+
+## Reading `bp show`
+
+- Duration: the longest the shot can run. `no limit (about N s)` means no time stop bounds it,
+  and N is a guess. `(global stop N s)` appears when the phases end before that stop.
+- Dose out: the scale weight that ends the shot, not a prediction of what ends up in the cup.
+  A time stop can end the shot first.
+- Peak pressure / Peak flow: the highest target or cap in any phase. `N phases have no cap`
+  means those phases can go past it, so it is not a hard maximum.
+- Also stops at: any other global stop, such as water pumped.
+- Issues: the same errors and warnings as `bp validate`.
+- Graph: phase numbers run along the top; phases too narrow to label are skipped. Phases with no
+  time stop are drawn at a guessed length.
+- Cards: every setting of each phase.
 
 ## Schema essentials (verify with bp, don't rely on memory)
 
