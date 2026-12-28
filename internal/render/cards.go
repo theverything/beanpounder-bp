@@ -26,7 +26,7 @@ var curveNames = map[string]string{
 	"EASE_IN_OUT": "ease in-out",
 }
 
-// Cards renders the profile's settings as one card per phase, read left to
+// Cards renders each phase's settings as a card, read left to
 // right, in as many columns as fit in width. Long values wrap, so nothing in
 // the profile is cut off.
 func Cards(p *profile.Profile, width int) string {
@@ -34,7 +34,6 @@ func Cards(p *profile.Profile, width int) string {
 	w := clamp((width-(cols-1)*cardGap)/cols, minCardWidth, maxCardWidth)
 
 	var b strings.Builder
-	b.WriteString(heading(p))
 	for i := 0; i < len(p.Phases); i += cols {
 		end := min(i+cols, len(p.Phases))
 		bodies := make([][]string, 0, cols)
@@ -53,7 +52,6 @@ func Cards(p *profile.Profile, width int) string {
 		}
 		b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, row...) + "\n")
 	}
-	b.WriteString(globalStopsLine(p))
 	return b.String()
 }
 

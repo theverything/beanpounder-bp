@@ -62,8 +62,7 @@ func TestExitCodes(t *testing.T) {
 	}{
 		{0, []string{"validate", good}},
 		{0, []string{"diff", good, good}},
-		{0, []string{"show", good, "--cards"}},
-		{2, []string{"show", good, "--cards", "--json"}},
+		{0, []string{"show", good}},
 		{1, []string{"show", "missing.json"}},
 		{1, []string{"validate", "missing.json"}},
 		{2, []string{"validate"}},
@@ -128,5 +127,23 @@ func TestVersion(t *testing.T) {
 		if fields := strings.Fields(out); code != 0 || len(fields) != 2 || fields[0] != "bp" {
 			t.Errorf("bp %s: exit %d, output %q", arg, code, out)
 		}
+	}
+}
+
+func TestShowOrder(t *testing.T) {
+	// This profile has no backstop, so it validates with a warning.
+	path := filepath.Join(t.TempDir(), "x.json")
+	data := `{"name":"X","phases":[{"type":"PRESSURE","target":{"end":9,"curve":"LINEAR","time":4000}}]}`
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, out := runCLI(t, "show", path)
+	last := -1
+	for _, part := range []string{"Dose out", "[warn]", "legend:", "1 PRESSURE"} {
+		at := strings.Index(out, part)
+		if at <= last {
+			t.Errorf("%q missing or out of order in:\n%s", part, out)
+		}
+		last = at
 	}
 }

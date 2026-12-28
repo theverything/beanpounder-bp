@@ -1,10 +1,11 @@
-// Package render produces human-readable output: summaries, phase cards, an ANSI
-// curve preview, and profile diffs.
+// Package render produces human-readable output: shot-level settings, an ANSI
+// curve preview, phase cards, and profile diffs.
 package render
 
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 
 	"github.com/theverything/beanpounder-bp/internal/profile"
@@ -16,61 +17,6 @@ const (
 	colorDim      = "\x1b[2m"
 	colorReset    = "\x1b[0m"
 )
-
-// heading is the shot-level lines above the phases: name, size, and temperature.
-func heading(p *profile.Profile) string {
-	var b strings.Builder
-	name := profile.Printable(p.Name)
-	if name == "" {
-		name = "(unnamed)"
-	}
-	fmt.Fprintf(&b, "%s — %d phases · %s · %d bytes\n", name, len(p.Phases), p.EstimatedDuration(), p.SizeBytes())
-	if p.WaterTemperature != nil {
-		fmt.Fprintf(&b, "water temp: %g°C\n", *p.WaterTemperature)
-	}
-	return b.String()
-}
-
-func globalStopsLine(p *profile.Profile) string {
-	if hasStops(p.GlobalStopConditions) {
-		return fmt.Sprintf("Global stops: %s\n", stopsString(p.GlobalStopConditions))
-	}
-	return "Global stops: none (manual finish)\n"
-}
-
-// Summary renders a compact text summary of a profile.
-func Summary(p *profile.Profile) string {
-	var b strings.Builder
-	b.WriteString(heading(p))
-	for i, ph := range p.Phases {
-		fmt.Fprintf(&b, "  %2d. %-8s ", i+1, profile.Printable(ph.Type))
-		if ph.Target.Start != nil {
-			if *ph.Target.Start == -1 {
-				fmt.Fprintf(&b, "measured→%g %s  ", ph.Target.End, unitOf(ph.Type))
-			} else {
-				fmt.Fprintf(&b, "%g→%g %s  ", *ph.Target.Start, ph.Target.End, unitOf(ph.Type))
-			}
-		} else {
-			fmt.Fprintf(&b, "→%g %s  ", ph.Target.End, unitOf(ph.Type))
-		}
-		fmt.Fprintf(&b, "%-12s %.1fs", profile.Printable(ph.Target.Curve), ph.Target.Time/1000)
-		if ph.Target.Adaptive != nil && *ph.Target.Adaptive {
-			b.WriteString("  [adaptive]")
-		}
-		if ph.Restriction != nil && *ph.Restriction > 0 {
-			if ph.Type == "PRESSURE" {
-				fmt.Fprintf(&b, "  cap %g ml/s", *ph.Restriction)
-			} else {
-				fmt.Fprintf(&b, "  cap %g bar", *ph.Restriction)
-			}
-		}
-		b.WriteString("  stops: ")
-		b.WriteString(stopsString(ph.StopConditions))
-		b.WriteString("\n")
-	}
-	b.WriteString(globalStopsLine(p))
-	return b.String()
-}
 
 func unitOf(t string) string {
 	if t == "FLOW" {
@@ -125,6 +71,7 @@ func stopParts(s profile.StopConditions) []string {
 
 // Curve renders an ASCII/ANSI preview of the profile over time. Pressure is
 // scaled 0–12 bar (orange), flow 0–10 ml/s (blue); restriction caps are dashed.
+// A row above the plot numbers the phases, skipping any too narrow to label.
 // Phase widths come from Profile.PhaseDurations, so a phase that ends early on
 // weight or pressure is drawn at its longest. It is an approximation for
 // review, not a device-accurate plot.
@@ -177,12 +124,24 @@ func Curve(p *profile.Profile, width, height int) string {
 	// prev is the value the previous phase reached, in that phase's unit.
 	prev, prevType, prevCap := 0.0, "", 0.0
 	acc := 0.0
+	var labels strings.Builder
+	labelEnd := 0 // cells written to labels
 	for i, ph := range p.Phases {
 		dur := durations[i]
 		if dur <= 0 {
 			continue // the global time stop ends the shot before this phase
 		}
 		x0, x1 := xOf(acc), xOf(acc+dur)
+
+		num := strconv.Itoa(i + 1)
+		if (labelEnd == 0 || x0 > labelEnd) && x0+len(num) <= width {
+			color := colorPressure
+			if ph.Type == "FLOW" {
+				color = colorFlow
+			}
+			labels.WriteString(strings.Repeat(" ", x0-labelEnd) + color + num + colorReset)
+			labelEnd = x0 + len(num)
+		}
 
 		// boundary marker between phases
 		if i > 0 {
@@ -251,6 +210,7 @@ func Curve(p *profile.Profile, width, height int) string {
 	}
 
 	var b strings.Builder
+	b.WriteString(labels.String() + "\n")
 	for y := range grid {
 		for x := range grid[y] {
 			switch grid[y][x] {

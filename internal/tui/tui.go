@@ -48,9 +48,7 @@ type Model struct {
 	width     int
 	height    int
 
-	// detail state
-	cards  bool // show phase cards instead of the summary and curve
-	scroll int  // first body line shown
+	scroll int // first detail line shown
 
 	// QR state
 	qrPayload string
@@ -211,9 +209,6 @@ func (m Model) updateDetail(key string) (tea.Model, tea.Cmd) {
 	switch key {
 	case "esc", "q":
 		m.view = viewList
-	case "c":
-		m.cards = !m.cards
-		m.scroll = 0
 	case "up", "k":
 		m.scrollBy(-1)
 	case "down", "j":
@@ -468,30 +463,26 @@ func (m Model) detailView() string {
 	}
 	it := m.items[m.cursor]
 	var b strings.Builder
-	b.WriteString(titleStyle.Render(it.name) + dimStyle.Render("  "+profile.Printable(it.path)) + "\n")
+	b.WriteString(dimStyle.Render(profile.Printable(it.path)) + "\n")
 
 	w := m.width
 	if w <= 0 {
 		w = 80
 	}
-	if m.cards {
-		b.WriteString(render.Cards(it.p, w) + "\n")
-	} else {
-		b.WriteString(render.Summary(it.p) + "\n")
-		b.WriteString(render.Curve(it.p, min(w, 100), 14) + "\n")
-	}
-
+	b.WriteString(render.Heading(it.p))
 	if len(it.result.Issues) == 0 {
 		b.WriteString(okStyle.Render("valid — no issues") + "\n")
-	} else {
-		for _, iss := range it.result.Issues {
-			style := warnStyle
-			if iss.Level == "error" {
-				style = errStyle
-			}
-			fmt.Fprintf(&b, "  %s [%s] %s: %s\n", style.Render(iss.Level), iss.Field, "", iss.Message)
-		}
 	}
+	for _, iss := range it.result.Issues {
+		style := warnStyle
+		if iss.Level == "error" {
+			style = errStyle
+		}
+		line := fmt.Sprintf("%s [%s] %s", style.Render(iss.Level), iss.Field, iss.Message)
+		b.WriteString(lipgloss.NewStyle().Width(w).PaddingLeft(2).Render(line) + "\n")
+	}
+	b.WriteString("\n" + render.Curve(it.p, min(w, 100), 14) + "\n\n")
+	b.WriteString(render.Cards(it.p, w))
 	return b.String()
 }
 
@@ -555,7 +546,7 @@ func (m Model) helpView() string {
 		"↑/↓ j/k  move        enter  open / confirm",
 		"v  validate all      d  diff (pick two)   g  QR code",
 		"n  new from template r  reload            ?  help",
-		"in a profile: c  cards / graph   ↑/↓ pgup/pgdn  scroll",
+		"in a profile: ↑/↓ pgup/pgdn  scroll",
 		"q / esc  quit or back",
 	}
 	var b strings.Builder
@@ -574,11 +565,7 @@ func (m Model) footer() string {
 		return dimStyle.Render("? help · q quit")
 	}
 	if m.view == viewDetail {
-		other := "cards"
-		if m.cards {
-			other = "graph"
-		}
-		hint := "c " + other + " · g QR · esc back"
+		hint := "g QR · esc back"
 		if m.maxScroll() > 0 {
 			hint = "↑/↓ scroll · " + hint
 		}

@@ -49,17 +49,6 @@ func TestDiffDetectsChange(t *testing.T) {
 	}
 }
 
-func TestSummary(t *testing.T) {
-	p := load(t, "gentle-rise")
-	s := Summary(p)
-	if !strings.Contains(s, "Gentle rise") {
-		t.Error("summary missing name")
-	}
-	if !strings.Contains(s, "3 phases") {
-		t.Error("summary missing phase count")
-	}
-}
-
 func TestCurveNoPanic(t *testing.T) {
 	p := load(t, "gentle-rise")
 	out := Curve(p, 60, 12)
@@ -81,11 +70,11 @@ func parse(t *testing.T, raw string) *profile.Profile {
 	return &p
 }
 
-// plainCurve renders without color codes, as rows of cells.
+// plainCurve renders without color codes, as rows of cells below the phase numbers.
 func plainCurve(p *profile.Profile, w, h int) [][]rune {
 	s := regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(Curve(p, w, h), "")
 	var rows [][]rune
-	for _, l := range strings.Split(s, "\n")[:h] {
+	for _, l := range strings.Split(s, "\n")[1 : h+1] {
 		rows = append(rows, []rune(l))
 	}
 	return rows
@@ -136,8 +125,21 @@ func TestDiffSmallTimeChange(t *testing.T) {
 func TestOutputEscapesControlCharacters(t *testing.T) {
 	a := parse(t, `{"name":"a\u001b[2J","phases":[{"type":"P\u001b[2J","target":{"end":9,"curve":"L\u001b[2J","time":4000}}]}`)
 	b := parse(t, `{"name":"b\u009b","phases":[]}`)
-	out := Summary(a) + strings.Join(Diff(a, b), "\n") + strings.Join(Diff(b, a), "\n")
+	out := regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(Heading(a), "") + strings.Join(Diff(a, b), "\n") + strings.Join(Diff(b, a), "\n")
 	if strings.ContainsAny(out, "\x1b\u009b") {
 		t.Errorf("raw escape in output: %q", out)
+	}
+}
+
+func TestCurveNumbersPhases(t *testing.T) {
+	phase := func(ms string) string {
+		return `{"type":"PRESSURE","target":{"end":9,"curve":"INSTANT","time":0},"stopConditions":{"time":` + ms + `}}`
+	}
+	// Phase 3 starts right after phase 2, so its number has no room.
+	p := parse(t, `{"phases":[`+strings.Join([]string{phase("10000"), phase("1000"), phase("10000"), phase("10000")}, ",")+`]}`)
+	out := regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(Curve(p, 32, 8), "")
+	row, _, _ := strings.Cut(out, "\n")
+	if want := "1         2          4"; row != want {
+		t.Errorf("phase numbers %q, want %q", row, want)
 	}
 }

@@ -22,9 +22,9 @@ const cardsProfile = `{"name":"X","waterTemperature":93,"phases":[
 func TestCardsShowEverySetting(t *testing.T) {
 	out := plainCards(t, cardsProfile, 92)
 	for _, want := range []string{
-		"93°C", "1 PRESSURE", "3 → 9 bar", "ease in-out, 4.5 s", "flow ≤6 ml/s", "time 10 s", "or  4 g weight",
+		"1 PRESSURE", "3 → 9 bar", "ease in-out, 4.5 s", "flow ≤6 ml/s", "time 10 s", "or  4 g weight",
 		"2 FLOW", "measured → 2 ml/s", "press ≤8 bar", "100.25 g pumped",
-		"3 FLOW", "adaptive", "Stop  none", "Global stops: 36 g weight",
+		"3 FLOW", "adaptive", "Stop  none",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)

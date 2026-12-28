@@ -24,8 +24,7 @@ source (`go build -o bp ./cmd/bp`). Profiles live in a `profiles/` directory (de
 
 ```bash
 bp validate <file...> [--json]   # schema + semantic checks; exit 1 on errors
-bp show <file>                   # summary + ANSI curve preview (--json for raw)
-bp show <file> --cards           # each phase's settings as a card
+bp show <file>                   # settings, warnings, curve, phase cards (--json for raw)
 bp diff <a> <b>                  # phase-by-phase differences
 bp convert <file> --to ms|s      # time-unit conversion
 bp qr <file> [--png PATH]        # BPP:1:Z: payload + QR PNG for the app

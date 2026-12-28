@@ -241,16 +241,12 @@ func TestQRViewFitsOrSaysSo(t *testing.T) {
 	}
 }
 
-func TestDetailCardsAndScroll(t *testing.T) {
+func TestDetailScroll(t *testing.T) {
 	m := New(testDir(t))
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 8})
 	m = pressSpecial(updated.(Model), tea.KeyEnter)
-	if strings.Contains(m.View(), "╭") {
-		t.Error("detail should open on the graph")
-	}
-	m = press(m, "c")
-	if !strings.Contains(m.View(), "1 PRESSURE") {
-		t.Errorf("c should show cards:\n%s", m.View())
+	if !strings.Contains(m.View(), "Duration") {
+		t.Errorf("detail should open at the top:\n%s", m.View())
 	}
 	for range 50 {
 		m = press(m, "j")
@@ -258,16 +254,13 @@ func TestDetailCardsAndScroll(t *testing.T) {
 			t.Fatalf("view is %d lines in an 8-line terminal", got)
 		}
 	}
-	if v := m.View(); !strings.Contains(v, "nothing ends the shot") || m.scroll != m.maxScroll() {
-		t.Errorf("scrolling should stop at the last line:\n%s", v)
+	if v := m.View(); !strings.Contains(v, "╰") || m.scroll != m.maxScroll() {
+		t.Errorf("scrolling should stop at the end of the cards:\n%s", v)
 	}
 	for range 50 {
 		m = press(m, "k")
 	}
 	if m.scroll != 0 {
 		t.Errorf("scroll %d after going back up", m.scroll)
-	}
-	if m = press(m, "c"); strings.Contains(m.View(), "╭") {
-		t.Error("c should switch back to the graph")
 	}
 }

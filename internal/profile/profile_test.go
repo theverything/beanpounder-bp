@@ -73,11 +73,12 @@ func TestPhaseDurations(t *testing.T) {
 		want                 []float64
 		label                string
 	}{
-		{"hold uses its time stop", ramp(`{"time":4000}`) + "," + hold(`{"time":15000}`), `{}`, []float64{4000, 15000}, "up to 19.0 s"},
-		{"time stop cuts ramp", ramp(`{"time":1000}`), `{}`, []float64{1000}, "up to 1.0 s"},
-		{"last phase runs to global stop", ramp(`{"time":4000}`) + "," + hold(`{}`), `{"time":30000}`, []float64{4000, 26000}, "up to 30.0 s"},
-		{"global stop caps phases", hold(`{"time":20000}`) + "," + hold(`{"time":20000}`) + "," + hold(`{"time":5000}`), `{"time":30000}`, []float64{20000, 10000, 0}, "up to 30.0 s"},
-		{"untimed is a guess", hold(`{"weight":3}`) + "," + ramp(`{}`), `{"weight":36}`, []float64{5000, 4000}, "~9.0 s"},
+		{"hold uses its time stop", ramp(`{"time":4000}`) + "," + hold(`{"time":15000}`), `{}`, []float64{4000, 15000}, "up to 19 s"},
+		{"time stop cuts ramp", ramp(`{"time":1000}`), `{}`, []float64{1000}, "up to 1 s"},
+		{"last phase runs to global stop", ramp(`{"time":4000}`) + "," + hold(`{}`), `{"time":30000}`, []float64{4000, 26000}, "up to 30 s"},
+		{"global stop caps phases", hold(`{"time":20000}`) + "," + hold(`{"time":20000}`) + "," + hold(`{"time":5000}`), `{"time":30000}`, []float64{20000, 10000, 0}, "up to 30 s"},
+		{"untimed is a guess", hold(`{"weight":3}`) + "," + ramp(`{}`), `{"weight":36}`, []float64{5000, 4000}, "no limit (about 9 s)"},
+		{"global stop limits a guess", ramp(`{}`) + "," + hold(`{"time":1000}`), `{"time":30000}`, []float64{4000, 1000}, "up to 30 s"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

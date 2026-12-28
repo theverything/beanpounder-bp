@@ -155,19 +155,52 @@ func (p *Profile) PhaseDurations() (durations []float64, bounded bool) {
 	return durations, bounded
 }
 
-// EstimatedDuration returns the shot length as "up to N s" when time stops bound
-// every phase, or "~N s" when it is a guess.
-func (p *Profile) EstimatedDuration() string {
+// MaxDuration returns the longest the shot can run, in ms, or false when no
+// time stop limits it.
+func (p *Profile) MaxDuration() (float64, bool) {
 	durations, bounded := p.PhaseDurations()
-	total := 0.0
-	for _, d := range durations {
-		total += d
-	}
-	prefix := "~"
 	if bounded {
-		prefix = "up to "
+		return sum(durations), true
 	}
-	return fmt.Sprintf("%s%.1f s", prefix, total/1000)
+	if t := p.GlobalStopConditions.Time; t != nil && *t > 0 {
+		return *t, true
+	}
+	return 0, false
+}
+
+// EstimatedDuration returns the shot length as "up to N s", or as a guess when
+// nothing limits it.
+func (p *Profile) EstimatedDuration() string {
+	if ms, ok := p.MaxDuration(); ok {
+		return fmt.Sprintf("up to %g s", ms/1000)
+	}
+	durations, _ := p.PhaseDurations()
+	return fmt.Sprintf("no limit (about %g s)", sum(durations)/1000)
+}
+
+func sum(values []float64) float64 {
+	total := 0.0
+	for _, v := range values {
+		total += v
+	}
+	return total
+}
+
+// MaxDose returns the scale weight, in g, that ends the shot, or false when none
+// does. Stops use the whole shot's weight, so one on the last phase ends the
+// shot just as the global one does.
+func (p *Profile) MaxDose() (float64, bool) {
+	stops := []*float64{p.GlobalStopConditions.Weight}
+	if n := len(p.Phases); n > 0 {
+		stops = append(stops, p.Phases[n-1].StopConditions.Weight)
+	}
+	dose, ok := 0.0, false
+	for _, w := range stops {
+		if w != nil && *w > 0 && (!ok || *w < dose) {
+			dose, ok = *w, true
+		}
+	}
+	return dose, ok
 }
 
 // ToSeconds converts all time fields from milliseconds to seconds.

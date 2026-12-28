@@ -34,7 +34,7 @@ Requires Go 1.24+.
 ```
 bp                     interactive TUI (profiles in --dir, default ./profiles)
 bp validate <f...>     schema + semantic checks; exit 1 on errors
-bp show <f>            summary + curve preview (--cards for phase cards, --json for raw)
+bp show <f>            settings, curve preview, and phase cards (--json for raw)
 bp diff <a> <b>        differences between two profiles
 bp convert <f> --to ms|s [--out PATH]
 bp qr <f> [--png PATH] [--terminal] [--size N] [--payload-only]
@@ -47,8 +47,8 @@ bp templates           list embedded templates
 bp version             print the version (also --version)
 ```
 
-The TUI: `j`/`k` move, `enter` opens a profile (summary + ANSI curve preview;
-`c` switches to a card per phase and back, `↑`/`↓` scroll),
+The TUI: `j`/`k` move, `enter` opens a profile (settings, warnings, ANSI
+curve preview, and a card per phase; `↑`/`↓` scroll),
 `v` validates all, `d` diffs two profiles, `g` shows the QR code (`p` saves a PNG),
 `n` creates from a template, `?` help, `q` quit.
 
