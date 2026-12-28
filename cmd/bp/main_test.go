@@ -139,7 +139,7 @@ func TestShowOrder(t *testing.T) {
 	}
 	_, out := runCLI(t, "show", path)
 	last := -1
-	for _, part := range []string{"Dose out", "[warn]", "legend:", "1 PRESSURE"} {
+	for _, part := range []string{"Dose out", "Issues", "[warn]", "legend:", "1 PRESSURE"} {
 		at := strings.Index(out, part)
 		if at <= last {
 			t.Errorf("%q missing or out of order in:\n%s", part, out)

@@ -287,6 +287,9 @@ func cmdShow(args []string) (int, error) {
 		width = w
 	}
 	fmt.Print(render.Heading(p))
+	if len(result.Issues) > 0 {
+		fmt.Println("\n\x1b[1mIssues\x1b[0m")
+	}
 	for _, iss := range result.Issues {
 		fmt.Printf("  [%s] %s: %s\n", iss.Level, iss.Field, iss.Message)
 	}

@@ -472,6 +472,8 @@ func (m Model) detailView() string {
 	b.WriteString(render.Heading(it.p))
 	if len(it.result.Issues) == 0 {
 		b.WriteString(okStyle.Render("valid — no issues") + "\n")
+	} else {
+		b.WriteString("\n" + lipgloss.NewStyle().Bold(true).Render("Issues") + "\n")
 	}
 	for _, iss := range it.result.Issues {
 		style := warnStyle
