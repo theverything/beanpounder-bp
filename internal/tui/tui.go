@@ -48,6 +48,10 @@ type Model struct {
 	width     int
 	height    int
 
+	// detail state
+	cards  bool // show phase cards instead of the summary and curve
+	scroll int  // first body line shown
+
 	// QR state
 	qrPayload string
 	qrPNGPath string
@@ -161,6 +165,7 @@ func (m Model) updateList(key string) (tea.Model, tea.Cmd) {
 	case "enter":
 		if len(m.items) > 0 {
 			m.view = viewDetail
+			m.scroll = 0
 		}
 	case "v":
 		var bad int
@@ -206,6 +211,17 @@ func (m Model) updateDetail(key string) (tea.Model, tea.Cmd) {
 	switch key {
 	case "esc", "q":
 		m.view = viewList
+	case "c":
+		m.cards = !m.cards
+		m.scroll = 0
+	case "up", "k":
+		m.scrollBy(-1)
+	case "down", "j":
+		m.scrollBy(1)
+	case "pgup":
+		m.scrollBy(-m.detailHeight())
+	case "pgdown", " ":
+		m.scrollBy(m.detailHeight())
 	case "g":
 		m.genQR(m.cursor)
 		m.view = viewQR
@@ -216,6 +232,38 @@ func (m Model) updateDetail(key string) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, nil
+}
+
+// detailHeight is how many body lines fit between the header and footer.
+func (m Model) detailHeight() int {
+	return max(1, m.height-2)
+}
+
+// maxScroll is the scroll position that puts the last detail line at the bottom.
+func (m Model) maxScroll() int {
+	if m.height <= 0 {
+		return 0 // size not known yet: draw everything
+	}
+	return max(0, len(m.detailLines())-m.detailHeight())
+}
+
+func (m *Model) scrollBy(n int) {
+	limit := m.maxScroll()
+	m.scroll = max(0, min(min(m.scroll, limit)+n, limit))
+}
+
+func (m Model) detailLines() []string {
+	return strings.Split(strings.TrimRight(m.detailView(), "\n"), "\n")
+}
+
+// detailWindow is the part of the detail view that fits on screen.
+func (m Model) detailWindow() string {
+	lines := m.detailLines()
+	if m.height > 0 {
+		lines = lines[min(m.scroll, m.maxScroll()):] // a resize can shrink the limit
+		lines = lines[:min(len(lines), m.detailHeight())]
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (m Model) updateDiffPick(key string) (tea.Model, tea.Cmd) {
@@ -361,7 +409,7 @@ func (m Model) View() string {
 	case viewList:
 		sections = append(sections, m.listView())
 	case viewDetail:
-		sections = append(sections, m.detailView())
+		sections = append(sections, m.detailWindow())
 	case viewDiffPick:
 		sections = append(sections, m.listView(), dimStyle.Render("enter: compare with first · esc: cancel"))
 	case viewDiff:
@@ -421,14 +469,17 @@ func (m Model) detailView() string {
 	it := m.items[m.cursor]
 	var b strings.Builder
 	b.WriteString(titleStyle.Render(it.name) + dimStyle.Render("  "+profile.Printable(it.path)) + "\n")
-	b.WriteString(render.Summary(it.p) + "\n")
 
 	w := m.width
 	if w <= 0 {
 		w = 80
 	}
-	h := 14
-	b.WriteString(render.Curve(it.p, min(w, 100), h) + "\n")
+	if m.cards {
+		b.WriteString(render.Cards(it.p, w) + "\n")
+	} else {
+		b.WriteString(render.Summary(it.p) + "\n")
+		b.WriteString(render.Curve(it.p, min(w, 100), 14) + "\n")
+	}
 
 	if len(it.result.Issues) == 0 {
 		b.WriteString(okStyle.Render("valid — no issues") + "\n")
@@ -504,6 +555,7 @@ func (m Model) helpView() string {
 		"↑/↓ j/k  move        enter  open / confirm",
 		"v  validate all      d  diff (pick two)   g  QR code",
 		"n  new from template r  reload            ?  help",
+		"in a profile: c  cards / graph   ↑/↓ pgup/pgdn  scroll",
 		"q / esc  quit or back",
 	}
 	var b strings.Builder
@@ -520,6 +572,17 @@ func (m Model) footer() string {
 	}
 	if m.view == viewList {
 		return dimStyle.Render("? help · q quit")
+	}
+	if m.view == viewDetail {
+		other := "cards"
+		if m.cards {
+			other = "graph"
+		}
+		hint := "c " + other + " · g QR · esc back"
+		if m.maxScroll() > 0 {
+			hint = "↑/↓ scroll · " + hint
+		}
+		return dimStyle.Render(hint)
 	}
 	return dimStyle.Render("esc back")
 }

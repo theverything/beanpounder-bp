@@ -62,6 +62,8 @@ func TestExitCodes(t *testing.T) {
 	}{
 		{0, []string{"validate", good}},
 		{0, []string{"diff", good, good}},
+		{0, []string{"show", good, "--cards"}},
+		{2, []string{"show", good, "--cards", "--json"}},
 		{1, []string{"show", "missing.json"}},
 		{1, []string{"validate", "missing.json"}},
 		{2, []string{"validate"}},

@@ -1,5 +1,5 @@
-// Package render produces human-readable output: summaries, an ANSI curve
-// preview, and profile diffs.
+// Package render produces human-readable output: summaries, phase cards, an ANSI
+// curve preview, and profile diffs.
 package render
 
 import (
@@ -17,8 +17,8 @@ const (
 	colorReset    = "\x1b[0m"
 )
 
-// Summary renders a compact text summary of a profile.
-func Summary(p *profile.Profile) string {
+// heading is the shot-level lines above the phases: name, size, and temperature.
+func heading(p *profile.Profile) string {
 	var b strings.Builder
 	name := profile.Printable(p.Name)
 	if name == "" {
@@ -28,6 +28,20 @@ func Summary(p *profile.Profile) string {
 	if p.WaterTemperature != nil {
 		fmt.Fprintf(&b, "water temp: %g°C\n", *p.WaterTemperature)
 	}
+	return b.String()
+}
+
+func globalStopsLine(p *profile.Profile) string {
+	if hasStops(p.GlobalStopConditions) {
+		return fmt.Sprintf("Global stops: %s\n", stopsString(p.GlobalStopConditions))
+	}
+	return "Global stops: none (manual finish)\n"
+}
+
+// Summary renders a compact text summary of a profile.
+func Summary(p *profile.Profile) string {
+	var b strings.Builder
+	b.WriteString(heading(p))
 	for i, ph := range p.Phases {
 		fmt.Fprintf(&b, "  %2d. %-8s ", i+1, profile.Printable(ph.Type))
 		if ph.Target.Start != nil {
@@ -54,11 +68,7 @@ func Summary(p *profile.Profile) string {
 		b.WriteString(stopsString(ph.StopConditions))
 		b.WriteString("\n")
 	}
-	if hasStops(p.GlobalStopConditions) {
-		fmt.Fprintf(&b, "Global stops: %s\n", stopsString(p.GlobalStopConditions))
-	} else {
-		b.WriteString("Global stops: none (manual finish)\n")
-	}
+	b.WriteString(globalStopsLine(p))
 	return b.String()
 }
 
@@ -76,6 +86,15 @@ func hasStops(s profile.StopConditions) bool {
 }
 
 func stopsString(s profile.StopConditions) string {
+	parts := stopParts(s)
+	if len(parts) == 0 {
+		return "(none)"
+	}
+	return strings.Join(parts, " or ")
+}
+
+// stopParts describes each stop that is set.
+func stopParts(s profile.StopConditions) []string {
 	var parts []string
 	if s.Time != nil {
 		parts = append(parts, fmt.Sprintf("time %g s", *s.Time/1000))
@@ -101,10 +120,7 @@ func stopsString(s profile.StopConditions) string {
 	if s.Weight != nil {
 		parts = append(parts, fmt.Sprintf("%g g weight", *s.Weight))
 	}
-	if len(parts) == 0 {
-		return "(none)"
-	}
-	return strings.Join(parts, " or ")
+	return parts
 }
 
 // Curve renders an ASCII/ANSI preview of the profile over time. Pressure is

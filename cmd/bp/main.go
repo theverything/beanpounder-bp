@@ -6,7 +6,7 @@
 // Commands:
 //
 //	bp validate <file...> [--json]   schema + semantic checks (exit 1 on errors)
-//	bp show <file> [--json]          summary or raw JSON
+//	bp show <file> [--cards|--json]  summary + curve, phase cards, or raw JSON
 //	bp diff <a> <b>                  phase-by-phase differences
 //	bp convert <file> --to ms|s      scale time fields (--out writes file)
 //	bp qr <file> [--png PATH] [--terminal] [--size N]
@@ -42,7 +42,7 @@ const usage = `bp — BeanPounder brew profile tool
 Usage:
   bp                     interactive TUI (profiles in --dir, default ./profiles)
   bp validate <f...>     schema + semantic checks; exit 1 on errors
-  bp show <f>            summary (--json for raw)
+  bp show <f>            summary + curve (--cards for phase cards, --json for raw)
   bp diff <a> <b>        differences between two profiles
   bp convert <f> --to ms|s [--out PATH]
   bp qr <f> [--png PATH] [--terminal] [--size N] [--payload-only]
@@ -266,9 +266,13 @@ func cmdValidate(args []string) (int, error) {
 func cmdShow(args []string) (int, error) {
 	fs := flag.NewFlagSet("show", flag.ExitOnError)
 	asJSON := fs.Bool("json", false, "raw JSON output")
+	cards := fs.Bool("cards", false, "show each phase's settings as a card")
 	files := parseFS(fs, nil, args)
 	if len(files) != 1 {
 		return 2, fmt.Errorf("show: need exactly one file")
+	}
+	if *asJSON && *cards {
+		return 2, fmt.Errorf("show: use --cards or --json, not both")
 	}
 	p, _, err := loadProfile(files[0])
 	if err != nil {
@@ -280,6 +284,14 @@ func cmdShow(args []string) (int, error) {
 			return 1, err
 		}
 		fmt.Println(string(out))
+		return 0, nil
+	}
+	if *cards {
+		width := 92 // three columns when not in a terminal
+		if w, _, err := term.GetSize(os.Stdout.Fd()); err == nil && w > 0 {
+			width = w
+		}
+		fmt.Print(render.Cards(p, width))
 		return 0, nil
 	}
 	fmt.Print(render.Summary(p))
