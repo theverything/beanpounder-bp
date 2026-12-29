@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/theverything/beanpounder-bp/internal/profile"
+	"github.com/theverything/beanpounder-bp/profile"
 	"github.com/theverything/beanpounder-bp/templates"
 )
 
@@ -26,7 +26,7 @@ func load(t *testing.T, name string) *profile.Profile {
 func TestDiffIdentical(t *testing.T) {
 	a := load(t, "gentle-rise")
 	b := load(t, "gentle-rise")
-	lines := Diff(a, b)
+	lines := profile.Diff(a, b)
 	if len(lines) != 1 || !strings.Contains(lines[0], "identical") {
 		t.Errorf("expected identical, got %v", lines)
 	}
@@ -37,7 +37,7 @@ func TestDiffDetectsChange(t *testing.T) {
 	b := load(t, "gentle-rise")
 	end := 8.0
 	b.Phases[1].Target.End = end
-	lines := Diff(a, b)
+	lines := profile.Diff(a, b)
 	found := false
 	for _, l := range lines {
 		if strings.Contains(l, "phase 2.target.end") && strings.Contains(l, "9") && strings.Contains(l, "8") {
@@ -116,7 +116,7 @@ func TestCurveDrawsHoldsAndCapsPerPhase(t *testing.T) {
 func TestDiffSmallTimeChange(t *testing.T) {
 	a, b := load(t, "gentle-rise"), load(t, "gentle-rise")
 	a.Phases[1].Target.Time, b.Phases[1].Target.Time = 4010, 4040
-	lines := Diff(a, b)
+	lines := profile.Diff(a, b)
 	if len(lines) != 1 || lines[0] != "phase 2.target.time: 4.01s → 4.04s" {
 		t.Errorf("got %v", lines)
 	}
@@ -125,7 +125,7 @@ func TestDiffSmallTimeChange(t *testing.T) {
 func TestOutputEscapesControlCharacters(t *testing.T) {
 	a := parse(t, `{"name":"a\u001b[2J","phases":[{"type":"P\u001b[2J","target":{"end":9,"curve":"L\u001b[2J","time":4000}}]}`)
 	b := parse(t, `{"name":"b\u009b","phases":[]}`)
-	out := regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(Heading(a), "") + strings.Join(Diff(a, b), "\n") + strings.Join(Diff(b, a), "\n")
+	out := regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(Heading(a), "") + strings.Join(profile.Diff(a, b), "\n") + strings.Join(profile.Diff(b, a), "\n")
 	if strings.ContainsAny(out, "\x1b\u009b") {
 		t.Errorf("raw escape in output: %q", out)
 	}

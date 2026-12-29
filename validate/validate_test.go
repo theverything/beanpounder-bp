@@ -2,6 +2,7 @@ package validate
 
 import (
 	"strings"
+	"sync"
 	"testing"
 	"unicode"
 
@@ -268,4 +269,20 @@ func TestIssuesHaveNoControlCharacters(t *testing.T) {
 			t.Errorf("control character in %q", i)
 		}
 	}
+}
+
+// Run with -race: servers validate from many goroutines at once.
+func TestValidateConcurrently(t *testing.T) {
+	raw := []byte(`{"phases":[{"type":"PRESSURE","target":{"end":9,"curve":"INSTANT","time":0}}],"globalStopConditions":{"time":30000}}`)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if res, err := Validate(raw); err != nil || res.HasErrors() {
+				t.Errorf("got %v, %v", res, err)
+			}
+		}()
+	}
+	wg.Wait()
 }

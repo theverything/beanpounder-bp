@@ -8,7 +8,7 @@ import (
 
 	"github.com/charmbracelet/bubbletea"
 
-	"github.com/theverything/beanpounder-bp/internal/qr"
+	"github.com/theverything/beanpounder-bp/internal/termqr"
 )
 
 func testDir(t *testing.T) string {
@@ -231,11 +231,11 @@ func TestQRViewFitsOrSaysSo(t *testing.T) {
 	if !strings.Contains(v, "▀") {
 		t.Fatal("large terminal should draw the code")
 	}
-	code, err := qr.Terminal(m.qrPayload)
+	code, err := termqr.Terminal(m.qrPayload)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, lines := qr.TerminalSize(code)
+	_, lines := termqr.TerminalSize(code)
 	if got := strings.Count(v, "\n") + 1; got > lines+qrChromeLines {
 		t.Errorf("view is %d lines, more than the %d checked for", got, lines+qrChromeLines)
 	}

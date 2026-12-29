@@ -6,7 +6,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/theverything/beanpounder-bp/internal/profile"
+	"github.com/theverything/beanpounder-bp/profile"
 )
 
 const (
@@ -93,7 +93,7 @@ func cardBody(ph profile.Phase, w int) []string {
 		}
 	}
 
-	t, unit := ph.Target, unitOf(ph.Type)
+	t, unit := ph.Target, profile.UnitOf(ph.Type)
 	target := fmt.Sprintf("→ %g %s", t.End, unit)
 	if t.Start != nil {
 		switch *t.Start {

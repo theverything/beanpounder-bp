@@ -9,8 +9,9 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 
-	"github.com/theverything/beanpounder-bp/internal/profile"
+	"github.com/theverything/beanpounder-bp/profile"
 	"github.com/theverything/beanpounder-bp/schema"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -62,12 +63,8 @@ func (r Result) filter(level string) []Issue {
 	return out
 }
 
-var compiled *jsonschema.Schema
-
-func getSchema() (*jsonschema.Schema, error) {
-	if compiled != nil {
-		return compiled, nil
-	}
+// getSchema compiles the embedded schema once. It is safe for concurrent use.
+var getSchema = sync.OnceValues(func() (*jsonschema.Schema, error) {
 	var doc any
 	if err := json.Unmarshal(schema.Bytes, &doc); err != nil {
 		return nil, fmt.Errorf("bad embedded schema: %w", err)
@@ -76,13 +73,8 @@ func getSchema() (*jsonschema.Schema, error) {
 	if err := c.AddResource("brew-profile.schema.json", doc); err != nil {
 		return nil, err
 	}
-	s, err := c.Compile("brew-profile.schema.json")
-	if err != nil {
-		return nil, err
-	}
-	compiled = s
-	return s, nil
-}
+	return c.Compile("brew-profile.schema.json")
+})
 
 // Validate runs schema + semantic checks on raw JSON bytes and the parsed profile.
 func Validate(raw []byte) (Result, error) {

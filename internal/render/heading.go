@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/theverything/beanpounder-bp/internal/profile"
+	"github.com/theverything/beanpounder-bp/profile"
 )
 
 // Heading is the shot-level block shown above the phases: the name, then the
@@ -51,33 +51,14 @@ func Heading(p *profile.Profile) string {
 	return b.String()
 }
 
-// peak describes the highest pressure or flow the profile allows: the targets of
-// phases that control it and the caps of phases that don't. A phase with no cap
-// can go past that, so those are counted.
+// peak formats the highest pressure or flow the profile allows, and counts the
+// phases that can go past it.
 func peak(p *profile.Profile, phaseType string) string {
-	top, uncapped := 0.0, 0
-	for _, ph := range p.Phases {
-		t := ph.Target
-		switch {
-		case ph.Type != phaseType:
-			if ph.Restriction == nil || *ph.Restriction <= 0 {
-				uncapped++
-			} else {
-				top = max(top, *ph.Restriction)
-			}
-		case t.Adaptive != nil && *t.Adaptive:
-			// Holds the flow already reached, not its target.
-		default:
-			top = max(top, t.End)
-			if t.Start != nil && t.Curve != "INSTANT" {
-				top = max(top, *t.Start)
-			}
-		}
-	}
+	top, uncapped := p.Peak(phaseType)
 	if top <= 0 {
 		return "no limit"
 	}
-	out := fmt.Sprintf("%g %s", top, unitOf(phaseType))
+	out := fmt.Sprintf("%g %s", top, profile.UnitOf(phaseType))
 	switch {
 	case uncapped == 1:
 		out += " (1 phase has no cap)"

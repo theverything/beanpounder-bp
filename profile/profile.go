@@ -61,6 +61,16 @@ func Load(path string) (*Profile, error) {
 	return &p, nil
 }
 
+// Parse reads a profile from JSON. Unknown fields are ignored; use
+// validate.Validate to report them.
+func Parse(data []byte) (*Profile, error) {
+	var p Profile
+	if err := json.Unmarshal(data, &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
 // LoadRaw reads a file without field checking (for schema validation of the raw JSON).
 func LoadRaw(path string) ([]byte, error) {
 	return os.ReadFile(path)
@@ -201,6 +211,39 @@ func (p *Profile) MaxDose() (float64, bool) {
 		}
 	}
 	return dose, ok
+}
+
+// UnitOf returns the unit of a phase type's target.
+func UnitOf(phaseType string) string {
+	if phaseType == "FLOW" {
+		return "ml/s"
+	}
+	return "bar"
+}
+
+// Peak returns the highest pressure or flow the profile allows: the targets of
+// phases that control it and the caps of phases that don't. A phase with no cap
+// can go past that, so those are counted. top is 0 when nothing limits it.
+func (p *Profile) Peak(phaseType string) (top float64, uncapped int) {
+	for _, ph := range p.Phases {
+		t := ph.Target
+		switch {
+		case ph.Type != phaseType:
+			if ph.Restriction == nil || *ph.Restriction <= 0 {
+				uncapped++
+			} else {
+				top = max(top, *ph.Restriction)
+			}
+		case t.Adaptive != nil && *t.Adaptive:
+			// Holds the flow already reached, not its target.
+		default:
+			top = max(top, t.End)
+			if t.Start != nil && t.Curve != "INSTANT" {
+				top = max(top, *t.Start)
+			}
+		}
+	}
+	return top, uncapped
 }
 
 // ToSeconds converts all time fields from milliseconds to seconds.

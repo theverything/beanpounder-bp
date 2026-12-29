@@ -8,11 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/theverything/beanpounder-bp/internal/profile"
-	"github.com/theverything/beanpounder-bp/internal/qr"
 	"github.com/theverything/beanpounder-bp/internal/render"
-	"github.com/theverything/beanpounder-bp/internal/validate"
+	"github.com/theverything/beanpounder-bp/internal/termqr"
+	"github.com/theverything/beanpounder-bp/profile"
+	"github.com/theverything/beanpounder-bp/qr"
 	"github.com/theverything/beanpounder-bp/templates"
+	"github.com/theverything/beanpounder-bp/validate"
 
 	"github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -493,7 +494,7 @@ func (m Model) diffView() string {
 		return ""
 	}
 	a, b := m.items[m.diffFirst], m.items[m.cursor]
-	lines := render.Diff(a.p, b.p)
+	lines := profile.Diff(a.p, b.p)
 	var out strings.Builder
 	out.WriteString(titleStyle.Render(fmt.Sprintf("diff: %s → %s", a.name, b.name)) + "\n")
 	for _, l := range lines {
@@ -508,12 +509,12 @@ func (m Model) qrView() string {
 		b.WriteString(errStyle.Render("QR error: "+profile.Printable(m.qrErr)) + "\n")
 		return b.String()
 	}
-	code, err := qr.Terminal(m.qrPayload)
+	code, err := termqr.Terminal(m.qrPayload)
 	if err != nil {
 		b.WriteString(errStyle.Render("QR error: "+err.Error()) + "\n")
 		return b.String()
 	}
-	cols, lines := qr.TerminalSize(code)
+	cols, lines := termqr.TerminalSize(code)
 	lines += qrChromeLines
 	if m.width > 0 && (m.width < cols || m.height < lines) {
 		// A clipped code cannot be scanned, so say so instead of drawing it.

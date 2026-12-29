@@ -28,13 +28,14 @@ import (
 
 	"github.com/charmbracelet/x/term"
 
-	"github.com/theverything/beanpounder-bp/internal/profile"
-	"github.com/theverything/beanpounder-bp/internal/qr"
 	"github.com/theverything/beanpounder-bp/internal/render"
+	"github.com/theverything/beanpounder-bp/internal/termqr"
 	"github.com/theverything/beanpounder-bp/internal/tui"
-	"github.com/theverything/beanpounder-bp/internal/validate"
+	"github.com/theverything/beanpounder-bp/profile"
+	"github.com/theverything/beanpounder-bp/qr"
 	"github.com/theverything/beanpounder-bp/skill"
 	"github.com/theverything/beanpounder-bp/templates"
+	"github.com/theverything/beanpounder-bp/validate"
 )
 
 const usage = `bp — BeanPounder brew profile tool
@@ -186,15 +187,15 @@ func loadProfile(path string) (*profile.Profile, validate.Result, error) {
 	if err != nil {
 		return nil, validate.Result{}, err
 	}
-	var p profile.Profile
-	if err := json.Unmarshal(raw, &p); err != nil {
+	p, err := profile.Parse(raw)
+	if err != nil {
 		return nil, validate.Result{}, fmt.Errorf("%s: %w", path, err)
 	}
 	result, err := validate.Validate(raw)
 	if err != nil {
 		return nil, validate.Result{}, fmt.Errorf("%s: %w", path, err)
 	}
-	return &p, result, nil
+	return p, result, nil
 }
 
 type jsonIssue struct {
@@ -314,7 +315,7 @@ func cmdDiff(args []string) (int, error) {
 	if err != nil {
 		return 1, err
 	}
-	for _, l := range render.Diff(a, b) {
+	for _, l := range profile.Diff(a, b) {
 		fmt.Println(l)
 	}
 	return 0, nil
@@ -384,12 +385,12 @@ func cmdQR(args []string) (int, error) {
 	case *payloadOnly:
 		fmt.Println(payload)
 	case *terminal:
-		code, err := qr.Terminal(payload)
+		code, err := termqr.Terminal(payload)
 		if err != nil {
 			return 1, err
 		}
 		if w, h, err := term.GetSize(os.Stdout.Fd()); err == nil {
-			cols, lines := qr.TerminalSize(code)
+			cols, lines := termqr.TerminalSize(code)
 			if w < cols {
 				return 1, fmt.Errorf("qr: the code needs %d columns and this terminal has %d; widen it, zoom out, or use --png", cols, w)
 			}
